@@ -25,9 +25,18 @@ const PORT = Number(process.env.PORT || 5200);
 // localhost on purpose: app.js skips service worker registration there.
 const URL = `http://localhost:${PORT}/`;
 
+// Plain http instead of fetch: Node 22's fetch can trip an internal assert on
+// python's http.server and take the whole process down.
+function ping() {
+  return new Promise((resolve) => {
+    const req = require('http').get(URL, (res) => { res.resume(); resolve(res.statusCode === 200); });
+    req.on('error', () => resolve(false));
+    req.setTimeout(1000, () => { req.destroy(); resolve(false); });
+  });
+}
 async function waitForServer() {
   for (let i = 0; i < 50; i++) {
-    try { if ((await fetch(URL)).ok) return; } catch {}
+    if (await ping()) return;
     await new Promise((r) => setTimeout(r, 100));
   }
   throw new Error('server did not start');

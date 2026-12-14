@@ -38,7 +38,11 @@
     --lh-tight:1.2; --lh-snug:1.4; --lh-body:1.5;
 
     --s-1:4px; --s-2:8px; --s-3:12px; --s-4:16px; --s-5:20px; --s-6:24px; --s-8:32px;
-    --gutter:var(--s-4);
+    /* --edge: the screen edge, past the notch when held sideways.
+       --gutter: the content column, which stays at most 720px wide and
+       centred on wide screens (landscape, tablet, computer). */
+    --edge:max(var(--s-4), env(safe-area-inset-left), env(safe-area-inset-right));
+    --gutter:max(var(--edge), calc((100vw - 720px) / 2));
 
     --r-xs:8px; --r-sm:12px; --r-md:16px; --r-lg:22px; --r-xl:28px; --r-pill:999px;
 
@@ -182,6 +186,12 @@
   .optrow .nm{ font-size:var(--fs-body); font-weight:500; }
   .optrow .icon{ color:var(--accent-strong); width:20px; height:20px; }
   .optrow.on{ border-color:var(--accent); background:var(--accent-soft); }
+  /* Options with a picture (the shape sheet): two columns, the outline left. */
+  .opt-grid{ display:grid; grid-template-columns:1fr 1fr; gap:var(--s-3); }
+  .opt-grid .optrow{ justify-content:flex-start; margin-bottom:0; }
+  .opt-grid .nm{ flex:1; min-width:0; }
+  .opt-grid .nm small{ display:block; font-size:var(--fs-sub); font-weight:400; color:var(--text-2); line-height:var(--lh-snug); }
+  .shape-ic{ flex:none; width:24px; height:24px; fill:none; stroke:var(--accent-strong); stroke-width:1.8; }
 
   /* Segmented control, toggle, slider, field */
   .seg{ display:flex; gap:var(--s-1); padding:var(--s-1); min-height:var(--h-seg); border-radius:var(--r-md); background:var(--surface-2); }
@@ -219,7 +229,7 @@
   .optcard .slrow{ border-bottom:1px solid var(--line); }
 
   /* Sheets */
-  .modal-bg{ position:fixed; inset:0; z-index:40; display:none; align-items:flex-end;
+  .modal-bg{ position:fixed; inset:0; z-index:40; display:none; align-items:flex-end; justify-content:center;
     background:var(--scrim); }
   .modal-bg.on{ display:flex; }
   /* Sheets slide back down when closed (display is allowed to transition, so
@@ -230,7 +240,7 @@
   .modal-bg:not(.on) .sheet{ transform:translateY(100%); }
   .sheet.dragging{ transition:none; }
   .modal-bg.top{ z-index:70; }
-  .sheet{ width:100%; max-height:90vh; overflow-y:auto; overscroll-behavior:contain;
+  .sheet{ width:100%; max-width:640px; max-height:90vh; overflow-y:auto; overscroll-behavior:contain;
     padding:var(--s-3) var(--s-5) calc(env(safe-area-inset-bottom) + var(--s-5));
     background:var(--surface);
     border-radius:var(--r-xl) var(--r-xl) 0 0; box-shadow:var(--sh-2); }
@@ -351,6 +361,12 @@
     background:var(--surface); color:var(--accent-strong); box-shadow:var(--sh-1); font-size:var(--fs-body); font-weight:600;
     display:flex; align-items:center; justify-content:center; gap:var(--s-2); transition:transform var(--t-fast) var(--ease); }
   .hero-cmp:active{ transform:scale(.98); }
+  /* A phone held sideways is short: smaller first/latest pictures and four
+     photos per row, so the series still fits in view. */
+  @media (orientation: landscape) and (max-height: 560px){
+    .hero-row{ max-width:440px; margin:0 auto; }
+    .grid3{ grid-template-columns:repeat(4, 1fr); }
+  }
   .grid3{ display:grid; grid-template-columns:repeat(3, 1fr); gap:var(--s-2); }
   .ptile{ position:relative; aspect-ratio:1; overflow:hidden; cursor:pointer; border-radius:var(--r-md); background:var(--accent-soft); box-shadow:var(--sh-1); }
   .ptile img{ display:block; width:100%; height:100%; object-fit:cover; }
@@ -408,7 +424,7 @@
   .cam.active{ display:block; }
   .glass{ background:var(--glass-dark); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); }
   .cam-top{ position:absolute; top:0; left:0; right:0; z-index:5; display:flex; align-items:center; justify-content:space-between; gap:var(--s-2);
-    padding:calc(env(safe-area-inset-top) + var(--s-3)) var(--gutter) var(--s-3); color:var(--on-dark); }
+    padding:calc(env(safe-area-inset-top) + var(--s-3)) var(--edge) var(--s-3); color:var(--on-dark); }
   .cam-top .nm{ flex:1; min-width:0; padding:0 var(--s-2); text-align:center; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
     font-size:var(--fs-label); font-weight:600; color:var(--on-dark-2); }
   .cam-actions{ display:flex; gap:var(--s-2); }
@@ -508,7 +524,7 @@
      layoutCamera() sets --vf-w so nothing ever lies on the picture except the
      zoom steps and the overlay slider. */
   .vf-wrap{ flex:1; min-height:0; display:flex; justify-content:center; align-items:flex-start; }
-  .vf{ position:relative; flex:none; overflow:hidden; width:var(--vf-w, min(100vw, 600px)); height:calc(var(--vf-w, min(100vw, 600px)) * 4 / 3); background:#000; touch-action:none; }
+  .vf{ position:relative; flex:none; overflow:hidden; width:var(--vf-w, min(100vw, 600px)); height:var(--vf-h, calc(var(--vf-w, min(100vw, 600px)) * 4 / 3)); background:#000; touch-action:none; }
   .camera.vf-narrow .vf{ border-radius:var(--r-md); }
   /* Short screens: a more compact shutter row leaves more room for the picture. */
   .camera.vf-narrow .cam-bottom{ gap:var(--s-1); padding-bottom:calc(env(safe-area-inset-bottom) + var(--s-3)); }
@@ -567,6 +583,20 @@
   .camera .cam-controls{ padding-top:var(--s-1); }
   .flipbtn{ width:48px; height:48px; }
   .cam-side .cthumb{ width:48px; height:48px; }
+  /* Held sideways (layoutCamera adds .land): the same parts in a row. Tools
+     down the left edge, the 4:3 picture in the middle, the modes and the
+     shutter column on the right, where your thumb is. */
+  .cam.camera.land.active{ flex-direction:row; }
+  .camera.land .cam-top{ flex-direction:column; justify-content:space-between;
+    padding:calc(env(safe-area-inset-top) + var(--s-3)) var(--s-2) calc(env(safe-area-inset-bottom) + var(--s-3)) calc(env(safe-area-inset-left) + var(--s-2)); }
+  .camera.land .cam-top .nm{ display:none; }
+  .camera.land .cam-actions{ flex-direction:column; }
+  .camera.land .vf-wrap{ align-items:center; }
+  .camera.land .cam-bottom{ flex-direction:row; align-items:center; gap:var(--s-3);
+    padding:var(--s-3) calc(env(safe-area-inset-right) + var(--s-3)) var(--s-3) var(--s-2); }
+  .camera.land .mode-tabs{ flex-direction:column; }
+  .camera.land .cam-controls{ flex-direction:column-reverse; align-self:stretch; padding:0; }
+  .camera.land .cam-side{ width:auto; height:72px; align-items:center; }
 
   /* Aligner */
   .al-viewport{ position:absolute; inset:0; overflow:hidden; touch-action:none; background:#0b0c0e; }
@@ -577,7 +607,19 @@
   .al-ghost.on{ display:block; }
   .al-frame{ z-index:3; border:1.5px solid rgba(255,255,255,.85); box-shadow:0 0 0 2000px rgba(0,0,0,.55); }
   .al-shape span{ font-size:var(--fs-label); font-weight:700; }
-  .al-tools{ display:flex; justify-content:center; gap:var(--s-3); margin-bottom:var(--s-3); }
+  .al-tools{ display:flex; flex-wrap:wrap; justify-content:center; gap:var(--s-2); margin-bottom:var(--s-3); }
+  .al-tool.act{ background:var(--on-dark); color:var(--ink); }
+  /* Held sideways: the controls become a column on the right, and the frame
+     and crosshair centre in the room that is left (alLayoutFrame sizes it). */
+  @media (orientation: landscape) and (max-height: 560px){
+    #screen-aligner{ --al-pw:300px; }
+    #screen-aligner .cam-panel{ left:auto; top:calc(env(safe-area-inset-top) + 64px); width:var(--al-pw); display:flex; flex-direction:column; justify-content:flex-end;
+      padding:var(--s-2) calc(env(safe-area-inset-right) + var(--s-4)) calc(env(safe-area-inset-bottom) + var(--s-3)) var(--s-2); }
+    #screen-aligner .al-viewport{ right:var(--al-pw); }
+    #screen-aligner .al-frame, #screen-aligner .al-cross{ left:calc((100% - var(--al-pw)) / 2); }
+    #screen-aligner .cam-slwrap{ margin-bottom:var(--s-3); }
+    #screen-aligner .float-top{ right:var(--al-pw); }
+  }
   .al-tool{ min-height:40px; padding:0 var(--s-4); border:none; border-radius:var(--r-pill); cursor:pointer; color:var(--on-dark);
     display:flex; align-items:center; gap:var(--s-2); font-size:var(--fs-sub); font-weight:600; transition:transform var(--t-fast) var(--ease); }
   .al-tool:active{ transform:scale(.94); }
@@ -589,7 +631,7 @@
   .photoview{ position:fixed; top:0; left:0; right:0; height:100%; height:100dvh; z-index:60; display:none; flex-direction:column;
     background:rgba(6,8,9,var(--pv-a, 1)); color:var(--on-dark); }
   .photoview.on{ display:flex; }
-  .pv-top{ flex:none; display:flex; justify-content:flex-end; padding:calc(env(safe-area-inset-top) + var(--s-2)) var(--gutter) var(--s-2); }
+  .pv-top{ flex:none; display:flex; justify-content:flex-end; padding:calc(env(safe-area-inset-top) + var(--s-2)) var(--edge) var(--s-2); }
   .pv-stage{ flex:1; min-height:0; display:flex; align-items:center; justify-content:center; gap:var(--s-3); touch-action:none; }
   .pv-top, .pv-cap, .pv-bar{ opacity:var(--pv-c, 1); }
   .photoview.zooming{ animation:none; }
@@ -1009,6 +1051,7 @@
     <div class="cam-panel">
       <div class="al-tools">
         <button class="al-tool glass" id="alAuto"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>Auto-center</button>
+        <button class="al-tool glass" id="alMirror" aria-label="Mirror the photo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M8 7L3 17h5z"/><path d="M16 7l5 10h-5z"/></svg>Mirror</button>
         <button class="al-tool glass" id="alResetBtn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Reset</button>
       </div>
       <div class="cam-slwrap glass">
@@ -1066,6 +1109,7 @@
   <div class="pv-bar">
     <button class="pv-act" id="pvDate"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>Date</span></button>
     <button class="pv-act" id="pvCompare"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M12 4v16"/></svg><span>Compare</span></button>
+    <button class="pv-act" id="pvMirror"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M8 7L3 17h5z"/><path d="M16 7l5 10h-5z"/></svg><span>Mirror</span></button>
     <button class="pv-act" id="pvShare"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13"/><path d="M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg><span>Share</span></button>
     <button class="pv-act danger" id="pvDelete"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg><span>Delete</span></button>
   </div>
@@ -1153,6 +1197,15 @@
       <li><b>Photo icon</b> (top) lines up against any picture from your gallery instead.</li>
     </ul>
     <button class="btn primary block mt-6" id="camHelpOk">Got it</button>
+  </div>
+</div>
+
+<div class="modal-bg top" id="alShapeModal">
+  <div class="sheet">
+    <div class="grab"></div>
+    <h3>Shape</h3>
+    <p class="sheet-sub">Every photo you line up now gets this shape.</p>
+    <div class="opt-grid" id="alShapeOpts"></div>
   </div>
 </div>
 

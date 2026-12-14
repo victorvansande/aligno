@@ -79,7 +79,7 @@ Alles op een raster van 4px.
 | `--s-8` | 32px | Grote witruimte (bv. boven lege staten) |
 
 Regels:
-- Elk scherm heeft 16px marge links en rechts. Zonder uitzondering.
+- Elk scherm heeft 16px marge links en rechts (`--gutter`). Twee aanvullingen, beide in de token zelf: liggend schuift de marge mee voorbij de notch (`--edge`, met `env(safe-area-inset-*)`), en op brede schermen (liggend, tablet, computer) blijft de inhoud één kolom van hoogstens 720px, in het midden. Donkere volle schermen (camera, uitlijner, viewer) gebruiken alleen `--edge`. Sheets zijn hoogstens 640px breed, in het midden.
 - Een sectielabel staat 12px boven zijn inhoud en 24px onder het vorige blok.
 - **Twee blokken zonder sectielabel ertussen** (bv. een segment en een kaart) krijgen ook 24px. Blokken raken elkaar nooit. Dit regelt één CSS-regel in sectie 3; een nieuw bloktype voeg je daar toe.
 - Lijsten van kaarten en rijen: 12px ertussen. Tegels en miniaturen: 8px.
@@ -158,6 +158,10 @@ Elk scherm heeft drie delen, altijd in deze volgorde:
 3. **Voet**: de acties, onderaan waar je duim zit. **Maximaal één rij knoppen**: de primaire knop breed, hooguit één tweede knop ernaast. Instellingen die je zelden wijzigt (zoals de herinnering) horen in het ⋯-menu.
 
 Camera, uitlijner, viewer en vergelijken zijn volledig donker: sluiten linksboven, de belangrijkste handeling onderaan in het midden.
+
+**Uitlijner (importeren)**: de vormknop rechtsboven opent een sheet met alle vormen als optierijen in twee kolommen, elk met een omtrek van de vorm: Original (de vorm van de eerste foto van de import, staand of liggend), Square 1:1, Portrait 4:5 en 3:4, Story 9:16, Landscape 4:3, Widescreen 16:9. De keuze wordt onthouden. Naast Auto-center en Reset staat Mirror (blijft aan voor de rest van de import). Liggend op een gsm staan de bediening en de sluiter in een kolom rechts, het kader in het midden van de rest. De uitvoer houdt het detail dat het kader echt bevat: de lange zijde tussen 1080 en 2048 px.
+
+**Spiegelen in de viewer**: Mirror in de actiebalk draait de foto blijvend links-rechts om (nog eens tikken zet hem terug), zodat overlay, vergelijken en export hem ook gespiegeld tonen.
 
 **Niets over een foto.** Waar een foto groot getoond wordt (fotoviewer, vergelijken, exportvoorbeeld, camera, uitlijner), staan tekst en knoppen op het zwart ernaast: bovenaan een balk, in het midden de foto, onderaan bijschrift en knoppen. De foto krijgt de ruimte die overblijft en wordt nooit bedekt. Pijlen naar vorige/volgende alleen met een muis, naast de foto; op een aanraakscherm veeg je. Vaste uitzonderingen, en alleen deze: in de camera de zoomstappen, de overlay-schuifregelaar, korte meldingen en de live aanwijzing (glas), in de uitlijner het kader en het kruisje, en in kleine miniaturen in een raster een datum op een verloop. Een nieuwe uitzondering moet eerst hier bijgeschreven worden.
 
@@ -251,6 +255,7 @@ Een nieuw onderdeel bouw je eerst uit deze componenten. Lukt dat niet, voeg dan 
 - **Op Android in de browser** gaat de camera vanzelf schermvullend (werkbalken weg). iPhone-browsers laten dat niet toe; daar geeft "Add to Home Screen" de schermvullende camera.
 - **Het live beeld**: de camera wordt in 4:3 gevraagd, dezelfde vorm als de zoeker. Heeft de stream die vorm, dan toont de app de `<video>` zelf (volle beeldsnelheid; past exact, wat iOS ook doet met `object-fit`). Levert een camera een andere vorm, dan tekent een canvas elk beeld met exact de foto-uitsnede (`viewCrop()`), zodat niets ooit uitgerekt of met randen verschijnt. Het canvas houdt ook het laatste beeld vast (wazig) tijdens het wisselen. Teken nooit standaard elk beeld via canvas: dat is te zwaar op iPhone en geeft een schokkerig beeld.
 - **De camera wordt in 4:3 gevraagd** (de vorm van de sensor, rond 1920×1440: groot genoeg en vloeiend; de allerhoogste resoluties geven op sommige toestellen een lage beeldsnelheid), zodat 1× het volledige beeldveld toont zoals de toestelcamera. 16:9 zou de sensor bijsnijden.
+- **Liggend** (gsm of tablet opzij gedraaid, `camLand()`): de camera wordt liggend zoals elke camera-app. De zoeker en de foto worden 4:3 in plaats van 3:4. Opbouw in een rij: tools in een kolom links (sluiten bovenaan), de zoeker in het midden, rechts de modustabs onder elkaar en de sluiterkolom (camera wisselen boven, sluiter in het midden, laatste foto onder). Werd de vorige foto de andere kant op genomen, dan vraagt de live aanwijzing om te draaien ("Turn your phone sideways", "Hold your phone upright") en staat de uitlijnscore uit: een staande en een liggende foto kan je niet op elkaar leggen. Op een computer blijft de camera 3:4.
 - **Elke wijziging aan de camera wordt getest** met nepcamera's in 9:16, 3:4, 16:9 en 4:3: cirkel blijft rond en in het midden, zoeker volledig gevuld, zoeker = bewaarde foto, frontcamera gespiegeld in de zoeker maar niet in de foto.
 - **Wat je ziet is wat je bewaart.** De foto wordt exact zo bijgesneden als de zoeker hem toont (3:4, plus eventuele digitale zoom). Raster, waterpas en overlay liggen in de zoeker, niet over de knoppen.
 - **Zoom gaat met vaste stappen**: 0.5×, 1×, 2×, 3×, 5×, 10×, voor zover het toestel ze kan. Geen schuifregelaar. Knijpen in de zoeker mag voor tussenwaarden; dicht bij een stap klikt de zoom erop vast (binnen 4%). De actieve stap toont de exacte waarde (bv. 2.4×).

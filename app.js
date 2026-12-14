@@ -1,6 +1,6 @@
 'use strict';
 
-const APP_VERSION = 'v55';
+const APP_VERSION = 'v56';
 /* --- Storage: IndexedDB with a projects store and a photos store (Blobs). --- */
 const DB_NAME = 'aligno';
 let db = null;
@@ -1093,10 +1093,10 @@ function loadAlignRef() {
   const im = new Image();
   im.onload = () => {
     if (align.loading !== url) return;
-    // Same centred 3:4 cut the overlay shows.
-    const W = im.naturalWidth, H = im.naturalHeight;
+    // Same centred cut the overlay shows: 3:4, or 4:3 for a landscape photo.
+    const W = im.naturalWidth, H = im.naturalHeight, ar = W > H ? 4 / 3 : 3 / 4;
     let sw = W, sh = H;
-    if (W / H > 3 / 4) sw = H * 3 / 4; else sh = W * 4 / 3;
+    if (W / H > ar) sw = H * ar; else sh = W / ar;
     try { align.ref = alignFeatures(im, (W - sw) / 2, (H - sh) / 2, sw, sh); align.refUrl = url; } catch (e) { align.ref = null; }
     align.loading = null;
   };
@@ -1119,7 +1119,7 @@ function geoError() {
    one can turn it green. */
 function alignTick() {
   const ring = $('alignRing'), v = $('video');
-  const active = state.screen === 'camera' && camHasOverlay && !!stream && v.videoWidth > 0 && !document.hidden;
+  const active = state.screen === 'camera' && camHasOverlay && !!stream && v.videoWidth > 0 && !document.hidden && !overlayTurned();
   if (!active) { ring.classList.remove('on', 'ok'); setShutterScore(null); align.ema = 0; align.ok = false; return; }
   loadAlignRef();
   // No (fresh) reference yet: show nothing rather than an old number.
@@ -1198,8 +1198,19 @@ const GUIDES = {
   tiltR: { t: 'Tilt right', i: GUIDE_ARROW('<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v4h-4"/>') },
   tiltL: { t: 'Tilt left', i: GUIDE_ARROW('<path d="M4 12a8 8 0 1 0 2.3-5.7"/><path d="M4 4v4h4"/>') },
   tiltU: { t: 'Tilt up', i: GUIDE_ARROW('<path d="M4 19h16"/><path d="M12 16V5M8 9l4-4 4 4"/>') },
-  tiltD: { t: 'Tilt down', i: GUIDE_ARROW('<path d="M4 5h16"/><path d="M12 8v11M8 15l4 4 4-4"/>') }
+  tiltD: { t: 'Tilt down', i: GUIDE_ARROW('<path d="M4 5h16"/><path d="M12 8v11M8 15l4 4 4-4"/>') },
+  turnSide: { t: 'Turn your phone sideways', i: GUIDE_ARROW('<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M21 10a7 7 0 0 0-3-5.5M21 4.5v2.4h-2.4"/>') },
+  turnUp: { t: 'Hold your phone upright', i: GUIDE_ARROW('<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M10 3a7 7 0 0 1 5.5 3M15.5 3.6v2.4h-2.4"/>') }
 };
+/* The last photo was taken the other way round (upright vs sideways): then
+   it cannot be lined up, so the guide asks to turn the phone and the score
+   stays off. */
+function overlayTurned() {
+  const o = $('overlay');
+  // A computer cannot be turned, so it never asks (its camera stays 3:4).
+  if (!matchMedia('(pointer: coarse)').matches) return false;
+  return camHasOverlay && o.naturalWidth > 0 && (o.naturalWidth > o.naturalHeight) !== camLand();
+}
 function showGuide(k) {
   const el = $('guide');
   if (guide.shown === k) return;
@@ -1270,6 +1281,7 @@ function guideResult(r) {
 function guideTick() {
   const v = $('video');
   if (!camHasOverlay || !stream || !v.videoWidth || document.hidden) { guide.cand = null; guide.streak = 0; guide.sure = null; showGuide(null); return; }
+  if (overlayTurned()) { guide.sure = null; guide.cand = null; guide.streak = 0; showGuide(guide.off ? null : (camLand() ? 'turnUp' : 'turnSide')); return; }
   if (guide.busy) return;
   guide.busy = true;
   (async () => {
@@ -1283,7 +1295,8 @@ function guideTick() {
       }
       // Follow a certain answer cheaply; search everything again every 2 seconds.
       const near = guide.track && (++guide.n % 6) ? guide.track : null;
-      const r = await awCall({ refKey: 'live', mov: grayPyramid(v, viewCrop(v.videoWidth, v.videoHeight)), opts: near ? { near } : LIVE_OPTS });
+      const k = viewCrop(v.videoWidth, v.videoHeight), c = crop34(k.sw, k.sh);
+      const r = await awCall({ refKey: 'live', mov: grayPyramid(v, { sx: k.sx + c.sx, sy: k.sy + c.sy, sw: c.sw, sh: c.sh }), opts: near ? { near } : LIVE_OPTS });
       if (guide.refUrl === overlayRaw) guideResult(r);
     } catch (e) {} finally { guide.busy = false; }
   })();
@@ -1824,8 +1837,15 @@ function wireViewfinderPinch() {
    over, drawing each frame with the exact photo crop (viewCrop), so nothing
    is ever stretched or letterboxed. The canvas also holds the last frame,
    blurred, while switching camera or lens. --- */
+/* Held sideways (on a phone or tablet), the camera turns landscape like any
+   camera app: the viewfinder and the photo become 4:3 instead of 3:4. */
+function camLand() {
+  const c = $('screen-camera');
+  return c.clientWidth > c.clientHeight && matchMedia('(pointer: coarse)').matches;
+}
+function camAR() { return camLand() ? 4 / 3 : 3 / 4; }
 function viewCrop(vw, vh) {
-  const ar = 3 / 4, dz = digitalZoom();
+  const ar = camAR(), dz = digitalZoom();
   let sw = vw, sh = vh;
   if (vw / vh > ar) sw = vh * ar; else sh = vw / ar;
   sw /= dz; sh /= dz;
@@ -1834,7 +1854,7 @@ function viewCrop(vw, vh) {
 const live = { mode: 'native', raf: 0, vfc: 0, frames: 0 };
 function streamFitsViewfinder() {
   const v = $('video');
-  return v.videoWidth > 0 && Math.abs(v.videoWidth / v.videoHeight - 3 / 4) < 0.02;
+  return v.videoWidth > 0 && Math.abs(v.videoWidth / v.videoHeight - camAR()) < 0.02;
 }
 function paintCanvasFrame() {
   const v = $('video'), c = $('vfCanvas');
@@ -1983,29 +2003,44 @@ function stopCamera() {
    top, the 3:4 picture right below it, modes and the shutter row on black at
    the bottom. The picture is full width whenever the screen is tall enough;
    if not (a browser with toolbars), it gets narrower so that the shutter row
-   never covers it. Only the zoom steps and the overlay slider lie on it. */
+   never covers it. Only the zoom steps and the overlay slider lie on it.
+   Held sideways, the same parts sit in a row: tools on the left, the 4:3
+   picture in the middle, modes and the shutter column on the right. */
 function layoutCamera() {
   const cam = $('screen-camera');
   if (!cam.classList.contains('active')) return;
+  const land = camLand();
+  cam.classList.toggle('land', land);
   const H = cam.clientHeight, Wd = cam.clientWidth;
-  const full = Math.min(Wd, 600);
-  const fit = () => {
-    const T = cam.querySelector('.cam-top').offsetHeight, B = cam.querySelector('.cam-bottom').offsetHeight;
-    return Math.max(160, Math.floor(Math.min(full, (H - T - B) * 3 / 4)));
-  };
+  let w;
   cam.classList.remove('vf-narrow');
-  let w = fit();
-  if (w < full - 1) { cam.classList.add('vf-narrow'); w = fit(); }
-  if (w === cam._vfW) return;
-  cam._vfW = w;
+  if (land) {
+    const L = cam.querySelector('.cam-top').offsetWidth, R = cam.querySelector('.cam-bottom').offsetWidth;
+    w = Math.max(160, Math.floor(Math.min(Wd - L - R, H * 4 / 3)));
+    if (w < (Wd - L - R) - 1 || Math.round(w * 3 / 4) < H - 1) cam.classList.add('vf-narrow');
+  } else {
+    const full = Math.min(Wd, 600);
+    const fit = () => {
+      const T = cam.querySelector('.cam-top').offsetHeight, B = cam.querySelector('.cam-bottom').offsetHeight;
+      return Math.max(160, Math.floor(Math.min(full, (H - T - B) * 3 / 4)));
+    };
+    w = fit();
+    if (w < full - 1) { cam.classList.add('vf-narrow'); w = fit(); }
+  }
+  const key = w + (land ? 'L' : 'P');
+  if (key === cam._vfKey) return;
+  cam._vfKey = key; cam._vfW = w;
   cam.style.setProperty('--vf-w', w + 'px');
+  cam.style.setProperty('--vf-h', Math.round(w / camAR()) + 'px');
   sizeLiveVideo(w);
+  // The stream turns with the phone: pick the live mode for the new shape.
+  if (stream) chooseLiveMode();
 }
 /* iOS bug: a live camera <video> does not always follow a size change of its
    frame and keeps showing the picture at its first, smaller size. So the
    video gets explicit pixels and is made to redraw whenever the size changes. */
 function sizeLiveVideo(w) {
-  const v = $('video'), h = Math.round(w * 4 / 3);
+  const v = $('video'), h = Math.round(w / camAR());
   v.style.width = w + 'px'; v.style.height = h + 'px';
   if (!v.srcObject) return;
   v.style.display = 'none'; void v.offsetWidth; v.style.display = '';
@@ -2140,32 +2175,52 @@ function alBadge(text) {
 
 /* --- Align from library: import several existing photos and manually
    center the same subject in each one, so the set plays back stabilized. --- */
-const AL_OUT = 1080;
+// Output size: the long side follows the detail the frame really covers,
+// between these two (a zoomed-in moon keeps 1080, a full photo up to 2048).
+const AL_OUT_MIN = 1080, AL_OUT_MAX = 2048;
+/* Output shapes. "Original" keeps the shape of the first photo of the
+   import, upright or landscape, so nothing has to be cut off. */
 const AL_SHAPES = [
-  { id: '1:1', ar: 1 },
-  { id: '4:5', ar: 4 / 5 },
-  { id: '9:16', ar: 9 / 16 }
+  { id: 'orig', name: 'Original' },
+  { id: '1:1', name: 'Square', ar: 1 },
+  { id: '4:5', name: 'Portrait', ar: 4 / 5 },
+  { id: '3:4', name: 'Portrait', ar: 3 / 4 },
+  { id: '9:16', name: 'Story', ar: 9 / 16 },
+  { id: '4:3', name: 'Landscape', ar: 4 / 3 },
+  { id: '16:9', name: 'Widescreen', ar: 16 / 9 }
 ];
 const alState = {
   projectId: null, files: [], index: 0, added: 0,
-  scale: 1, rot: 0, tx: 0, ty: 0, base: { w: 1, h: 1 }, nat: { w: 1, h: 1 }, frame: { w: 100, h: 100 },
-  shape: '1:1', subjectFrac: 0,
+  scale: 1, rot: 0, tx: 0, ty: 0, flip: false, base: { w: 1, h: 1 }, nat: { w: 1, h: 1 }, frame: { w: 100, h: 100 },
+  shape: '1:1', origAr: 0, subjectFrac: 0,
   ghostOn: true, ghostUrl: null, objUrl: null, pointers: new Map(), pinchStart: null
 };
 try { const s = localStorage.getItem('aligno_al_shape'); if (AL_SHAPES.some(x => x.id === s)) alState.shape = s; } catch (e) {}
-function alShape() { return AL_SHAPES.find(x => x.id === alState.shape) || AL_SHAPES[0]; }
+function alShape() { return AL_SHAPES.find(x => x.id === alState.shape) || AL_SHAPES[1]; }
+function alAr() { const sh = alShape(); return sh.ar || alState.origAr || alState.nat.w / alState.nat.h || 1; }
+// A photo's shape as people say it: "4:3", "3:2", or "1.43:1" when it is none of the usual ones.
+function ratioLabel(ar) {
+  const known = [[1, 1], [4, 3], [3, 2], [16, 9], [5, 4], [3, 4], [2, 3], [9, 16], [4, 5]];
+  const k = known.find(([a, b]) => Math.abs(a / b - ar) / ar < 0.01);
+  return k ? k[0] + ':' + k[1] : ar >= 1 ? ar.toFixed(2) + ':1' : '1:' + (1 / ar).toFixed(2);
+}
+function alShapeLabel() { return alState.shape === 'orig' ? ratioLabel(alAr()) : alState.shape; }
+// Held sideways on a phone, the controls move to a column on the right.
+function alLand() { return matchMedia('(orientation: landscape) and (max-height: 560px)').matches; }
 
 /* Sizes the crop frame (and the ghost guide on top of it) for the chosen
    output shape, as large as fits between the top bar and the controls. */
 function alLayoutFrame() {
-  const ar = alShape().ar;
-  const maxW = Math.min(window.innerWidth * 0.84, 520), maxH = window.innerHeight * 0.5;
+  const ar = alAr(), land = alLand();
+  const panel = land ? $('screen-aligner').querySelector('.cam-panel').offsetWidth : 0;
+  const maxW = land ? (window.innerWidth - panel) * 0.86 : Math.min(window.innerWidth * 0.84, 520);
+  const maxH = land ? window.innerHeight - 2 * 64 : window.innerHeight * 0.5;
   let w = maxW, h = w / ar;
   if (h > maxH) { h = maxH; w = h * ar; }
   w = Math.round(w); h = Math.round(h);
   ['alFrame', 'alGhost'].forEach(id => { $(id).style.width = w + 'px'; $(id).style.height = h + 'px'; });
   alState.frame = { w, h };
-  $('alShapeLbl').textContent = alState.shape;
+  $('alShapeLbl').textContent = alShapeLabel();
 }
 
 /* The photo may be dragged until its edge reaches the crosshair, so even a
@@ -2178,7 +2233,7 @@ function alClampPan() {
 }
 function alRender() {
   alClampPan();
-  $('alImg').style.transform = 'translate(calc(-50% + ' + alState.tx + 'px), calc(-50% + ' + alState.ty + 'px)) rotate(' + alState.rot + 'rad) scale(' + alState.scale + ')';
+  $('alImg').style.transform = 'translate(calc(-50% + ' + alState.tx + 'px), calc(-50% + ' + alState.ty + 'px)) rotate(' + alState.rot + 'rad) scale(' + alState.scale + ')' + (alState.flip ? ' scaleX(-1)' : '');
   const deg = Math.round(alState.rot * 180 / Math.PI);
   $('alRotLbl').textContent = deg ? (deg > 0 ? '+' : '') + deg + '°' : '';
   $('alRotLbl').hidden = !deg;
@@ -2203,14 +2258,37 @@ function alReset() {
   alState.scale = 1; alState.rot = 0; alState.tx = 0; alState.ty = 0;
   alSetZoom(1);
 }
-function alCycleShape() {
-  const i = AL_SHAPES.findIndex(x => x.id === alState.shape);
-  alState.shape = AL_SHAPES[(i + 1) % AL_SHAPES.length].id;
-  try { localStorage.setItem('aligno_al_shape', alState.shape); } catch (e) {}
+/* Shape sheet: every shape as a row with a small outline of it. */
+const SHAPE_CHECK = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
+function shapeIcon(ar) {
+  const w = ar >= 1 ? 18 : 18 * ar, h = ar >= 1 ? 18 / ar : 18;
+  return '<svg class="shape-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="' + f1(12 - w / 2) + '" y="' + f1(12 - h / 2) + '" width="' + f1(w) + '" height="' + f1(h) + '" rx="2"/></svg>';
+}
+function openShapeSheet() {
+  const orig = alState.origAr || alState.nat.w / alState.nat.h || 1;
+  $('alShapeOpts').innerHTML = AL_SHAPES.map(sh => {
+    const ar = sh.ar || orig, on = sh.id === alState.shape;
+    const sub = sh.id === 'orig' ? 'As taken, ' + ratioLabel(orig) : sh.id;
+    return '<div class="optrow' + (on ? ' on' : '') + '" data-shape="' + sh.id + '">' + shapeIcon(ar) +
+      '<span class="nm">' + sh.name + '<small>' + sub + '</small></span>' + (on ? SHAPE_CHECK : '') + '</div>';
+  }).join('');
+  $('alShapeModal').classList.add('on');
+}
+function alSetShape(id) {
+  alState.shape = id;
+  try { localStorage.setItem('aligno_al_shape', id); } catch (e) {}
+  $('alShapeModal').classList.remove('on');
   alLayoutFrame();
   alFit();
   alRender();
-  alBadge('Shape ' + alState.shape);
+  alBadge('Shape: ' + alShape().name + ', ' + alShapeLabel());
+}
+function alToggleMirror() {
+  alState.flip = !alState.flip;
+  $('alMirror').classList.toggle('act', alState.flip);
+  $('alMirror').setAttribute('aria-pressed', String(alState.flip));
+  alRender();
+  alBadge(alState.flip ? 'Mirrored' : 'Not mirrored');
 }
 
 /* Auto-center: finds the largest bright region (the moon, a lamp, the sun…)
@@ -2279,7 +2357,8 @@ function alAutoCenter() {
   const perNat = alState.base.w / alState.nat.w;
   alState.scale = Math.max(1, Math.min(AL_MAXZ, (target * fw) / (2 * s.r * perNat)));
   const k = perNat * alState.scale;
-  const dx = (s.cx - alState.nat.w / 2) * k, dy = (s.cy - alState.nat.h / 2) * k;
+  const sx = alState.flip ? alState.nat.w - s.cx : s.cx;
+  const dx = (sx - alState.nat.w / 2) * k, dy = (s.cy - alState.nat.h / 2) * k;
   const cos = Math.cos(alState.rot), sin = Math.sin(alState.rot);
   alState.tx = -(dx * cos - dy * sin);
   alState.ty = -(dx * sin + dy * cos);
@@ -2339,6 +2418,10 @@ async function startAligner(projectId, fileList) {
   alState.ghostUrl = null;
   alState.ghostOn = true;
   alState.subjectFrac = 0;
+  alState.origAr = 0;
+  alState.flip = false;
+  $('alMirror').classList.remove('act');
+  $('alMirror').setAttribute('aria-pressed', 'false');
   $('alGhostToggle').classList.add('act');
   show('aligner');
   alLayoutFrame();
@@ -2366,6 +2449,8 @@ async function alLoadCurrent() {
 
   alState.nat = { w: el.naturalWidth, h: el.naturalHeight };
   alState.autoSubject = null;
+  // "Original" means the shape of the first photo, for the whole import.
+  if (!alState.origAr) { alState.origAr = el.naturalWidth / el.naturalHeight; if (alState.shape === 'orig') alLayoutFrame(); }
   alFit();
   alReset();
 
@@ -2423,14 +2508,18 @@ function alOnWheel(e) {
    it has on screen. */
 async function alBakeCurrent() {
   const img = $('alImg');
-  const ar = alShape().ar;
-  const OW = ar >= 1 ? AL_OUT : Math.round(AL_OUT * ar), OH = ar >= 1 ? Math.round(AL_OUT / ar) : AL_OUT;
+  const ar = alAr();
+  // Photo pixels under the long side of the frame, kept between the limits.
+  const natPerPx = alState.nat.w / (alState.base.w * alState.scale);
+  const out = Math.round(Math.max(AL_OUT_MIN, Math.min(AL_OUT_MAX, Math.max(alState.frame.w, alState.frame.h) * natPerPx)));
+  const OW = ar >= 1 ? out : Math.round(out * ar), OH = ar >= 1 ? Math.round(out / ar) : out;
   const k = OW / alState.frame.w;
   const c = document.createElement('canvas'); c.width = OW; c.height = OH;
   const ctx = c.getContext('2d');
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, OW, OH);
   ctx.translate(OW / 2 + alState.tx * k, OH / 2 + alState.ty * k);
   ctx.rotate(alState.rot);
+  if (alState.flip) ctx.scale(-1, 1);
   const dw = alState.base.w * alState.scale * k, dh = alState.base.h * alState.scale * k;
   ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
   const blob = await toBlobP(c, 'image/jpeg', 0.92);
@@ -2547,7 +2636,7 @@ function pvFinishClose() {
    next one, which continues at the finger's speed. Down: the photo follows
    the finger and shrinks a little while the black fades; far enough and it
    flies back into its thumbnail in the grid. Anything else springs back. */
-const pv = { x: 0, y: 0, s: 1, anim: null, closing: false };
+const pv = { x: 0, y: 0, s: 1, anim: null, closing: false, busy: false };
 function pvPlace(x, y, s, clip) {
   pv.x = x; pv.y = y; pv.s = s;
   const img = $('photoViewImg');
@@ -2715,6 +2804,49 @@ async function shareViewedPhoto() {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+/* Mirror: flips the photo left to right for good (and back with a second
+   tap), so the camera overlay, compare and export all show it mirrored.
+   Saved at a high JPEG quality, so flipping costs no visible detail. */
+async function mirrorViewedPhoto() {
+  const ph = viewList[viewIndex];
+  if (!ph || !state.projectId || pv.busy) return;
+  pv.busy = true;
+  try {
+    const src = ph.blob || (ph.dataUrl ? dataUrlToBlob(ph.dataUrl) : null);
+    if (!src) return;
+    const bm = await createImageBitmap(src);
+    const flip = (w, h) => {
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const x = c.getContext('2d'); x.translate(w, 0); x.scale(-1, 1); x.drawImage(bm, 0, 0, w, h);
+      return c;
+    };
+    const big = flip(bm.width, bm.height);
+    const blob = await toBlobP(big, 'image/jpeg', 0.95);
+    const tw = 320, th = Math.max(1, Math.round(tw * bm.height / bm.width));
+    const thumb = await toBlobP(flip(tw, th), 'image/jpeg', 0.7);
+    bm.close();
+    if (!blob) throw new Error('encode');
+    if (ph.dataUrl) {
+      const p = await dbGetProject(state.projectId);
+      const rec = p && p.photos && p.photos.find(x => x.id === ph.id);
+      if (rec) { rec.dataUrl = big.toDataURL('image/jpeg', 0.95); rec.mirrored = !rec.mirrored; await dbPutProject(p); }
+    } else {
+      const rec = await reqP(store('photos', 'readonly').get(ph.id));
+      if (!rec) return;
+      rec.blob = blob; if (thumb) rec.thumb = thumb; rec.mirrored = !rec.mirrored;
+      await dbAddPhoto(rec);
+    }
+    dropUrls(ph.id);
+    await openProject(state.projectId);
+    renderHome();
+    viewList = projPhotos;
+    const i = viewList.findIndex(x => x.id === ph.id);
+    openPhotoViewAt(i < 0 ? 0 : i);
+    toast('Photo mirrored');
+  } catch (e) {
+    toast('Couldn’t mirror this photo. Try again.');
+  } finally { pv.busy = false; }
 }
 function compareFromViewer() {
   if (viewList.length < 2) { toast('Add another photo to compare'); return; }
@@ -3943,7 +4075,10 @@ function wire() {
     $('alGhost').classList.toggle('on', alState.ghostOn && !!alState.ghostUrl);
   });
   $('alZoom').addEventListener('input', function () { alSetZoom(Math.pow(AL_MAXZ, this.value / 100)); });
-  $('alShapeBtn').addEventListener('click', alCycleShape);
+  $('alShapeBtn').addEventListener('click', openShapeSheet);
+  $('alShapeOpts').addEventListener('click', e => { const r = e.target.closest('[data-shape]'); if (r) alSetShape(r.getAttribute('data-shape')); });
+  $('alShapeModal').addEventListener('click', e => { if (e.target === $('alShapeModal')) $('alShapeModal').classList.remove('on'); });
+  $('alMirror').addEventListener('click', alToggleMirror);
   $('alAuto').addEventListener('click', alAutoCenter);
   $('alResetBtn').addEventListener('click', alReset);
   window.addEventListener('resize', () => {
@@ -3969,6 +4104,7 @@ function wire() {
   $('pvDate').addEventListener('click', openDateEdit);
   $('pvShare').addEventListener('click', shareViewedPhoto);
   $('pvCompare').addEventListener('click', compareFromViewer);
+  $('pvMirror').addEventListener('click', mirrorViewedPhoto);
   $('dateCancel').addEventListener('click', () => $('dateModal').classList.remove('on'));
   $('dateSave').addEventListener('click', saveDateEdit);
   $('dateModal').addEventListener('click', e => { if (e.target === $('dateModal')) $('dateModal').classList.remove('on'); });
