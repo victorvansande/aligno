@@ -3673,51 +3673,96 @@ function dosTime(d) {
     date: ((Math.max(1980, d.getFullYear()) - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate()
   };
 }
+/* ZIP64 takes over where the classic format runs out (4 GB, 65535 files),
+   which a large library reaches: a few thousand full-size photos. Below
+   that the file is a plain zip, like before. ZIP64_AT is that limit. */
+const ZIP64_AT = 0xFFFFFFFF;
+const u64 = (dv, at, n) => { dv.setUint32(at, n % 4294967296, true); dv.setUint32(at + 4, Math.floor(n / 4294967296), true); };
+const r64 = (dv, at) => dv.getUint32(at, true) + dv.getUint32(at + 4, true) * 4294967296;
 async function buildZip(entries, onStep) {
   const parts = [], central = [];
   let offset = 0;
   for (let i = 0; i < entries.length; i++) {
     const en = entries[i];
+    // Read once for the checksum; the zip itself keeps the original Blob, so
+    // the photos are never all in memory at the same time.
     const data = en.data instanceof Uint8Array ? en.data : new Uint8Array(await en.data.arrayBuffer());
     const name = new TextEncoder().encode(en.name);
-    const crc = crc32(data), dt = dosTime(new Date(en.ts || Date.now()));
+    const crc = crc32(data), dt = dosTime(new Date(en.ts || Date.now())), size = data.length;
     const lh = new DataView(new ArrayBuffer(30));
     lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, 0, true);
     lh.setUint16(10, dt.time, true); lh.setUint16(12, dt.date, true); lh.setUint32(14, crc, true);
-    lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, name.length, true); lh.setUint16(28, 0, true);
-    const ch = new DataView(new ArrayBuffer(46));
-    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true);
+    lh.setUint32(18, size, true); lh.setUint32(22, size, true); lh.setUint16(26, name.length, true); lh.setUint16(28, 0, true);
+    const far = offset >= ZIP64_AT;
+    const ch = new DataView(new ArrayBuffer(46 + (far ? 12 : 0)));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, far ? 45 : 20, true); ch.setUint16(6, far ? 45 : 20, true); ch.setUint16(8, 0x0800, true);
     ch.setUint16(10, 0, true); ch.setUint16(12, dt.time, true); ch.setUint16(14, dt.date, true); ch.setUint32(16, crc, true);
-    ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true); ch.setUint16(28, name.length, true);
-    ch.setUint32(42, offset, true);
-    parts.push(lh.buffer, name, data);
-    central.push(ch.buffer, name);
-    offset += 30 + name.length + data.length;
+    ch.setUint32(20, size, true); ch.setUint32(24, size, true); ch.setUint16(28, name.length, true);
+    ch.setUint16(30, far ? 12 : 0, true);
+    ch.setUint32(42, far ? 0xFFFFFFFF : offset, true);
+    // The extra field comes after the name: built separately and appended.
+    const extra = far ? new DataView(new ArrayBuffer(12)) : null;
+    if (extra) { extra.setUint16(0, 0x0001, true); extra.setUint16(2, 8, true); u64(extra, 4, offset); }
+    parts.push(lh.buffer, name, en.data instanceof Uint8Array ? data : en.data);
+    central.push(new Uint8Array(ch.buffer, 0, 46), name);
+    if (extra) central.push(extra.buffer);
+    offset += 30 + name.length + size;
     if (onStep) onStep(i + 1, entries.length);
   }
-  const cdSize = central.reduce((s, p) => s + (p.byteLength || p.length), 0);
+  const cdSize = central.reduce((s, p) => s + (p.byteLength || p.length), 0), n = entries.length;
+  const tail = [];
+  const big = n >= 0xFFFF || offset >= ZIP64_AT || cdSize >= ZIP64_AT;
+  if (big) {
+    const z = new DataView(new ArrayBuffer(56));
+    z.setUint32(0, 0x06064b50, true); u64(z, 4, 44); z.setUint16(12, 45, true); z.setUint16(14, 45, true);
+    u64(z, 24, n); u64(z, 32, n); u64(z, 40, cdSize); u64(z, 48, offset);
+    const loc = new DataView(new ArrayBuffer(20));
+    loc.setUint32(0, 0x07064b50, true); u64(loc, 8, offset + cdSize); loc.setUint32(16, 1, true);
+    tail.push(z.buffer, loc.buffer);
+  }
   const end = new DataView(new ArrayBuffer(22));
-  end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true);
-  end.setUint32(12, cdSize, true); end.setUint32(16, offset, true);
-  return new Blob(parts.concat(central, [end.buffer]), { type: 'application/zip' });
+  end.setUint32(0, 0x06054b50, true);
+  end.setUint16(8, big ? 0xFFFF : n, true); end.setUint16(10, big ? 0xFFFF : n, true);
+  end.setUint32(12, big ? 0xFFFFFFFF : cdSize, true); end.setUint32(16, big ? 0xFFFFFFFF : offset, true);
+  tail.push(end.buffer);
+  return new Blob(parts.concat(central, tail), { type: 'application/zip' });
 }
+/* Reads a zip piece by piece (File.slice), so a backup of several GB never
+   has to fit in memory. Understands plain zip and ZIP64. */
 async function readZip(file) {
-  const buf = new Uint8Array(await file.arrayBuffer());
-  const dv = new DataView(buf.buffer);
+  const bytes = async (at, len) => new Uint8Array(await file.slice(at, at + len).arrayBuffer());
+  const tailLen = Math.min(file.size, 66000 + 20);
+  const tail = await bytes(file.size - tailLen, tailLen), tv = new DataView(tail.buffer);
   let eocd = -1;
-  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 66000); i--) { if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; } }
+  for (let i = tail.length - 22; i >= 0; i--) { if (tv.getUint32(i, true) === 0x06054b50) { eocd = i; break; } }
   if (eocd < 0) throw new Error('Not a zip file');
-  const count = dv.getUint16(eocd + 10, true);
-  let p = dv.getUint32(eocd + 16, true);
+  let count = tv.getUint16(eocd + 10, true), cdSize = tv.getUint32(eocd + 12, true), cdAt = tv.getUint32(eocd + 16, true);
+  if (eocd >= 20 && tv.getUint32(eocd - 20, true) === 0x07064b50) {
+    const z = new DataView((await bytes(r64(tv, eocd - 12), 56)).buffer);
+    if (z.getUint32(0, true) !== 0x06064b50) throw new Error('Damaged zip file');
+    count = r64(z, 32); cdSize = r64(z, 40); cdAt = r64(z, 48);
+  }
+  const cd = await bytes(cdAt, cdSize), dv = new DataView(cd.buffer);
   const files = new Map();
-  for (let i = 0; i < count; i++) {
+  let p = 0;
+  for (let i = 0; i < count && p + 46 <= cd.length; i++) {
     if (dv.getUint32(p, true) !== 0x02014b50) break;
-    const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true);
+    const method = dv.getUint16(p + 10, true);
+    let csize = dv.getUint32(p + 20, true), off = dv.getUint32(p + 42, true);
     const nlen = dv.getUint16(p + 28, true), elen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
-    const off = dv.getUint32(p + 42, true);
-    const name = new TextDecoder().decode(buf.subarray(p + 46, p + 46 + nlen));
-    const start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true);
-    files.set(name, { method, raw: buf.subarray(start, start + csize) });
+    const name = new TextDecoder().decode(cd.subarray(p + 46, p + 46 + nlen));
+    // ZIP64 extra field: the 64-bit values, in this order, for each field set to all ones.
+    for (let e = p + 46 + nlen; e + 4 <= p + 46 + nlen + elen;) {
+      const id = dv.getUint16(e, true), len = dv.getUint16(e + 2, true);
+      if (id === 0x0001) {
+        let q = e + 4;
+        if (dv.getUint32(p + 24, true) === 0xFFFFFFFF) q += 8;
+        if (csize === 0xFFFFFFFF) { csize = r64(dv, q); q += 8; }
+        if (off === 0xFFFFFFFF) off = r64(dv, q);
+      }
+      e += 4 + len;
+    }
+    files.set(name, { method, csize, off });
     p += 46 + nlen + elen + clen;
   }
   return {
@@ -3725,9 +3770,11 @@ async function readZip(file) {
     async get(n) {
       const f = files.get(n);
       if (!f) return null;
-      if (f.method === 0) return f.raw;
+      const lh = new DataView((await bytes(f.off, 30)).buffer);
+      const raw = await bytes(f.off + 30 + lh.getUint16(26, true) + lh.getUint16(28, true), f.csize);
+      if (f.method === 0) return raw;
       if (f.method === 8 && typeof DecompressionStream !== 'undefined') {
-        const s = new Blob([f.raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+        const s = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
         return new Uint8Array(await new Response(s).arrayBuffer());
       }
       throw new Error('Unsupported compression');
