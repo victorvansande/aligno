@@ -40,7 +40,10 @@ Check the browser console for errors after changes. For layout or overflow issue
 ```bash
 python3 tools/check.py        # version sync, BOM, em dashes, $('id') vs markup
 node tools/smoke.cjs shot.png # headless Chromium: loads the app, fails on console errors or horizontal overflow
+node tools/align-run.cjs      # alignment engine test scenes (tools/align-test.js), fails on a wrong case
 ```
+
+`.github/workflows/check.yml` runs all three on every push (smoke upright and sideways). A red check on GitHub means one of them failed; it never blocks Pages.
 
 `smoke.cjs` serves the repo itself on port 5200, uses a fake camera, and takes `WIDTH`/`HEIGHT` env vars (default 390x844). It needs Playwright, which cloud sessions have preinstalled; locally run `npm i -g playwright` once if you want it. `tools/` and `.claude/` are dev-only: they are not in the service worker's `ASSETS`, so they don't affect the app.
 

@@ -1,0 +1,32 @@
+# Runs the repo's own checks on every push and pull request: the rules in
+# CLAUDE.md (tools/check.py), the app in headless Chromium upright and
+# sideways (tools/smoke.cjs), and the alignment engine (tools/align-run.cjs).
+# It only reports; publishing stays with GitHub Pages.
+name: check
+on:
+  push:
+  pull_request:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Playwright with Chromium
+        run: |
+          npm install -g playwright@1.56.1
+          npx -y playwright@1.56.1 install --with-deps chromium
+      - name: Rules (check.py)
+        run: python3 tools/check.py
+      - name: Smoke test, upright
+        run: NODE_PATH=$(npm root -g) node tools/smoke.cjs
+      - name: Smoke test, sideways
+        run: NODE_PATH=$(npm root -g) WIDTH=844 HEIGHT=390 PORT=5202 node tools/smoke.cjs
+      - name: Alignment engine (align-run.cjs)
+        run: NODE_PATH=$(npm root -g) node tools/align-run.cjs
