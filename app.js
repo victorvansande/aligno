@@ -449,6 +449,48 @@ function wireSheetDepth() {
   document.querySelectorAll('.modal-bg').forEach(el => mo.observe(el, { attributes: true, attributeFilter: ['class'] }));
 }
 
+/* Sheets are dialogs for screen readers and keyboards too: they announce
+   themselves with their title, focus moves into the sheet when it opens and
+   back to where it was when it closes, and everything behind the topmost
+   sheet is inert (not reachable with Tab, not read out). */
+function wireDialogs() {
+  const bgs = [...document.querySelectorAll('.modal-bg')];
+  bgs.forEach((bg, i) => {
+    const sheet = bg.querySelector('.sheet'), h = sheet && sheet.querySelector('h2');
+    if (!sheet) return;
+    sheet.setAttribute('role', 'dialog');
+    sheet.setAttribute('aria-modal', 'true');
+    sheet.tabIndex = -1;
+    if (h) { if (!h.id) h.id = 'sheet-title-' + i; sheet.setAttribute('aria-labelledby', h.id); }
+  });
+  const back = [];
+  const sync = () => {
+    const open = bgs.filter(b => b.classList.contains('on'));
+    const top = open.filter(b => b.classList.contains('top')).pop() || open.pop() || null;
+    [...document.body.children].forEach(el => {
+      if (el.matches('script, .toast, .update-pill')) return;
+      el.inert = !!top && el !== top;
+    });
+    if (top && !top._focused) {
+      top._focused = true;
+      back.push(document.activeElement);
+      // The sheet itself (no keyboard popping up), unless it already moved
+      // focus inside, like Rename does with its field.
+      const sheet = top.querySelector('.sheet');
+      setTimeout(() => { if (!sheet.contains(document.activeElement)) sheet.focus({ preventScroll: true }); }, 80);
+    }
+    bgs.forEach(b => {
+      if (!b.classList.contains('on') && b._focused) {
+        b._focused = false;
+        const el = back.pop();
+        if (el && el.focus && document.contains(el) && !el.closest('[inert]')) el.focus({ preventScroll: true });
+      }
+    });
+  };
+  const mo = new MutationObserver(sync);
+  bgs.forEach(b => mo.observe(b, { attributes: true, attributeFilter: ['class'] }));
+}
+
 /* Large titles, like iOS: a page starts with its name big at the top; once
    that scrolls away, the name appears small and centred in the bar. */
 function wireLargeTitles() {
@@ -567,7 +609,7 @@ async function renderHome() {
   if (!projects.length) {
     list.innerHTML = '<div class="empty">' +
       '<div class="empty-strip">' + strip([buildIll(0), buildIll(2), buildIll(4)]) + '</div>' +
-      '<h3>Start your first project</h3>' +
+      '<h2>Start your first project</h2>' +
       '<p>One series of photos of the same subject, taken over time.</p></div>';
     return;
   }
@@ -738,7 +780,7 @@ async function openProject(id) {
   const empty = $('projEmpty');
   if (!photos.length) {
     grid.innerHTML = '';
-    empty.innerHTML = '<div class="empty"><div class="ic"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19V8a2 2 0 0 0-2-2h-3l-2-3H8L6 6H3a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2z"/><circle cx="12" cy="13" r="4"/></svg></div><h3>No photos yet</h3><p>Take your first photo below, or start from photos you already have.</p>' +
+    empty.innerHTML = '<div class="empty"><div class="ic"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19V8a2 2 0 0 0-2-2h-3l-2-3H8L6 6H3a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2z"/><circle cx="12" cy="13" r="4"/></svg></div><h2>No photos yet</h2><p>Take your first photo below, or start from photos you already have.</p>' +
       '<div class="acts"><button class="btn ghost block" id="emptyImport"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="9" r="1.8"/><path d="M21 15.5l-5.5-5.5L5 21"/></svg>Import existing photos</button></div></div>';
     $('emptyImport').addEventListener('click', () => beginImportForProject(id));
   } else {
@@ -2271,7 +2313,7 @@ function openShapeSheet() {
   $('alShapeOpts').innerHTML = AL_SHAPES.map(sh => {
     const ar = sh.ar || orig, on = sh.id === alState.shape;
     const sub = sh.id === 'orig' ? 'As taken, ' + ratioLabel(orig) : sh.id;
-    return '<div class="optrow' + (on ? ' on' : '') + '" data-shape="' + sh.id + '">' + shapeIcon(ar) +
+    return '<div class="optrow' + (on ? ' on' : '') + '" data-shape="' + sh.id + '" role="button" tabindex="0" aria-pressed="' + on + '">' + shapeIcon(ar) +
       '<span class="nm">' + sh.name + '<small>' + sub + '</small></span>' + (on ? SHAPE_CHECK : '') + '</div>';
   }).join('');
   $('alShapeModal').classList.add('on');
@@ -3546,7 +3588,7 @@ const remOptions = ['Off', 'Daily', 'Weekly', 'Monthly'];
 function renderRemOpts() {
   $('remOpts').innerHTML = remOptions.map(o => {
     const on = o === state._rem;
-    return '<div class="optrow' + (on ? ' on' : '') + '" data-rem="' + o + '"><span class="nm">' + o + '</span>' +
+    return '<div class="optrow' + (on ? ' on' : '') + '" data-rem="' + o + '" role="button" tabindex="0" aria-pressed="' + on + '"><span class="nm">' + o + '</span>' +
       (on ? '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>' : '') + '</div>';
   }).join('');
 }
@@ -4074,7 +4116,7 @@ function wireSheetDrag() {
 
 /* --- Wiring: every event listener of the static markup. --- */
 function wire() {
-  wireEdgeBack(); wireSheetDepth(); wireLargeTitles();
+  wireEdgeBack(); wireSheetDepth(); wireLargeTitles(); wireDialogs();
   // Top bars turn into glass once content scrolls under them.
   document.addEventListener('scroll', e => {
     const c = e.target;
@@ -4470,6 +4512,6 @@ function bootDone() {
     }
   } catch (e) {
     bootDone();
-    document.body.innerHTML = '<div class="empty"><h3>Couldn’t start Aligno</h3><p>' + escapeHtml((e && e.message) || 'Unknown error') + '. Close the app and open it again.</p></div>';
+    document.body.innerHTML = '<div class="empty"><h2>Couldn’t start Aligno</h2><p>' + escapeHtml((e && e.message) || 'Unknown error') + '. Close the app and open it again.</p></div>';
   }
 })();

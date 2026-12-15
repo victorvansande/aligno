@@ -196,6 +196,8 @@ Een keuze tussen 2 of 3 opties = segment. Aan/uit = schakelaar. Een lijst acties
 | Tip | `.hint` | Glazen vlak met tekst `--fs-sub` en een ×, een tik sluit hem voorgoed (zie §16) |
 | Feedback | `.cbadge` | Donkere glazen pil bovenaan de zoeker, verdwijnt na 2,4 s |
 
+**Sheets zijn dialogen** (`wireDialogs()`): `role="dialog"`, `aria-modal`, de titel is een `h2` en benoemt de dialoog; bij openen gaat de focus naar de sheet (of het veld, als de sheet dat zelf doet), bij sluiten terug naar waar ze was, en alles achter de bovenste sheet is `inert`. Optierijen zijn knoppen (`role="button"`, `tabindex="0"`, `aria-pressed`). De schermen staan samen in één `<main>`.
+
 **Uitgeschakeld** ziet er altijd zo uit: grijs (`.is-disabled`: 40% dekking, niet aanraakbaar), en er staat **bovenaan** een `.notice` die zegt waarom en hoe je het oplost. Nooit alleen een grijze knop zonder uitleg, en nooit uitleg in kleine grijze tekst onder iets anders.
 
 Een nieuw onderdeel bouw je eerst uit deze componenten. Lukt dat niet, voeg dan een component toe aan deze tabel.
