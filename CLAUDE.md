@@ -12,6 +12,7 @@ Progress camera PWA: take the same photo over time, lined up with a ghost overla
 - `align-worker.js`: Web Worker that measures shift, turn and scale between two pictures (Stabilize in Export, live guide in the camera). See DESIGN.md §18; test with `tools/align-test.js`.
 - `icons/src/`: icon sources and `export.ps1`, which writes every icon size (see DESIGN.md §17).
 - `manifest.webmanifest`, `icons/`, `.nojekyll` (keeps Pages from running Jekyll).
+- `.claude/skills/audit/`: the audit skill (`/audit`), with its scripts. Dev-only, like `tools/`.
 
 ## Rules for every change
 

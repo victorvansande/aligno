@@ -28,7 +28,7 @@ Alle waarden bestaan als CSS-variabelen (tokens) bovenaan `index.html`. In de CS
 | `--line-strong` | #DDDDE4 | #33333E | Randen van invoervelden en knoppen, sliders |
 | `--text` | #131318 | #F1F1F5 | Hoofdtekst en titels |
 | `--text-2` | #65656F | #A3A3AF | Secundaire tekst, uitleg, metadata |
-| `--text-3` | #9A9AA4 | #6E6E7A | Labels, voetnoten, pijltjes (chevrons) |
+| `--text-3` | #71717B | #8A8A96 | Labels, voetnoten, pijltjes (chevrons). Haalt 4,5:1 op `--bg` en `--surface` (WCAG AA voor tekst); lichter mag niet |
 | `--danger` | #D93B30 | #D93B30 | Vlak van een verwijderknop |
 | `--danger-text` | #C6392F | #FF7A70 | Rode tekst en iconen |
 | `--warn-bg` / `--warn-text` / `--warn-strong` | geel | geel | Alleen "Due"-meldingen |

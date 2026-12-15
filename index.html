@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="description" content="Take the same photo, perfectly aligned, every time, and watch change happen.">
 <meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -24,7 +25,7 @@
   :root{
     --accent:#1C1C1E; --accent-strong:#1C1C1E; --accent-soft:#EFEFF2; --accent-rgb:28,28,30; --on-accent:#FFFFFF;
     --bg:#FAFAFB; --surface:#FFFFFF; --surface-2:#F3F3F6; --line:#EAEAEF; --line-strong:#DDDDE4;
-    --text:#131318; --text-2:#65656F; --text-3:#9A9AA4;
+    --text:#131318; --text-2:#65656F; --text-3:#71717B;
     --danger:#D93B30; --danger-text:#C6392F;
     --warn-bg:#FCEFD4; --warn-text:#6E4A02; --warn-strong:#8A5A00;
     --ink:#0B0B10; --on-dark:#FFFFFF; --on-dark-2:#EDEDF2; --on-dark-3:#A6A6B0;
@@ -312,7 +313,7 @@
   .landing-logo{ width:72px; height:72px; margin:0 auto var(--s-4); }
   .landing-logo svg{ width:100%; height:100%; }
   .landing-word{ font-size:var(--fs-display); font-weight:600; letter-spacing:-.03em; line-height:1.15; margin-bottom:var(--s-2); }
-  .landing-tag{ font-size:var(--fs-body); color:var(--text-2); max-width:300px; margin:0 auto; }
+  .landing-tag{ font-size:var(--fs-body); color:var(--text-2); max-width:300px; margin:0 auto; text-wrap:balance; }
   .ld-demo{ text-align:center; margin:var(--s-6) 0; padding:var(--s-5) var(--s-4); }
   .ld-demo-lbl{ font-size:var(--fs-label); font-weight:600; letter-spacing:.02em; color:var(--accent-strong); margin-bottom:var(--s-3); }
   .ld-demo-strip{ display:flex; align-items:center; justify-content:center; margin-bottom:var(--s-3); }
@@ -731,7 +732,7 @@
     :root:not([data-theme="light"]){
       --accent:#F2F2F5; --accent-strong:#F2F2F5; --accent-soft:#232329; --accent-rgb:242,242,245; --on-accent:#0D0D12;
       --bg:#0D0D12; --surface:#17171E; --surface-2:#1C1C24; --line:#25252E; --line-strong:#33333E;
-      --text:#F1F1F5; --text-2:#A3A3AF; --text-3:#6E6E7A;
+      --text:#F1F1F5; --text-2:#A3A3AF; --text-3:#8A8A96;
       --danger-text:#FF7A70; --warn-bg:#3A2D10; --warn-text:#F2D9A4; --warn-strong:#F4C66A;
       --glass-light:rgba(26,26,34,.9); --press:rgba(255,255,255,.08);
       --pill-bg:#F1F1F5; --pill-fg:#0D0D12;
@@ -742,7 +743,7 @@
   :root[data-theme="dark"]{
     --accent:#F2F2F5; --accent-strong:#F2F2F5; --accent-soft:#232329; --accent-rgb:242,242,245; --on-accent:#0D0D12;
     --bg:#0D0D12; --surface:#17171E; --surface-2:#1C1C24; --line:#25252E; --line-strong:#33333E;
-    --text:#F1F1F5; --text-2:#A3A3AF; --text-3:#6E6E7A;
+    --text:#F1F1F5; --text-2:#A3A3AF; --text-3:#8A8A96;
     --danger-text:#FF7A70; --warn-bg:#3A2D10; --warn-text:#F2D9A4; --warn-strong:#F4C66A;
     --glass-light:rgba(26,26,34,.9); --press:rgba(255,255,255,.08);
     --pill-bg:#F1F1F5; --pill-fg:#0D0D12;
@@ -1193,8 +1194,8 @@
       <li><b>Remember where you stand</b> for the first photo: the same floor tile, heels against the doorframe, a hand on the same tree. Standing in the same spot does most of the aligning for you.</li>
       <li><b>Zoom steps</b> (1×, 2×, ...) give the same zoom every time. The camera opens at the zoom of your last photo.</li>
       <li><b>Grid</b> also shows a level, so the phone is straight every time.</li>
-      <li><b>Timer</b> (top) gives you 3 or 10 seconds, handy for photos of yourself.</li>
-      <li><b>Photo icon</b> (top) lines up against any picture from your gallery instead.</li>
+      <li><b>Timer</b> (in the tool bar) gives you 3 or 10 seconds, handy for photos of yourself.</li>
+      <li><b>Photo icon</b> (in the tool bar) lines up against any picture from your gallery instead.</li>
     </ul>
     <button class="btn primary block mt-6" id="camHelpOk">Got it</button>
   </div>
