@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Take the same photo, perfectly aligned, every time, and watch change happen.">
 <meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -115,7 +115,7 @@
   .grow{ flex:1; min-width:0; }
   .btn.grow-2{ flex:2; }
   /* Two blocks without a section label between them still get a section gap. */
-  .content > :is(.notice, .seg, .optcard, .expcard, .panel, .hero, .note, .stat-grid, .exp-result, .ld-demo, .ld-steps, .ld-trust, .empty) + :is(.seg, .optcard, .expcard, .panel, .note, .exp-result, .ld-trust, .ld-steps){ margin-top:var(--s-6); }
+  .content > :is(.notice, .seg, .optcard, .expcard, .panel, .hero, .note, .stat-grid, .exp-result, .ld-demo, .empty) + :is(.seg, .optcard, .expcard, .panel, .note, .exp-result){ margin-top:var(--s-6); }
   .mt-3{ margin-top:var(--s-3); } .mt-4{ margin-top:var(--s-4); } .mt-6{ margin-top:var(--s-6); }
   .sheet-actions{ display:flex; gap:var(--s-3); margin-top:var(--s-5); }
 
@@ -307,7 +307,7 @@
   /* Secondary text under a title is its own block with its own line height.
      As a loose inline span inside larger text, every wrapped line would get the
      line height of the larger text (DESIGN.md §3). */
-  .tchip span, .ld-step span, .help-row span, .share-pick span, .ex-txt span, .notice span,
+  .help-row span, .share-pick span, .ex-txt span, .notice span,
   .hero-stats .stat span, .stat-card span{ display:block; line-height:var(--lh-snug); }
 
   /* ---- 5. Screens ---- */
@@ -319,22 +319,11 @@
   .landing-tag{ font-size:var(--fs-body); color:var(--text-2); max-width:300px; margin:0 auto; text-wrap:balance; }
   .ld-demo{ text-align:center; margin:var(--s-6) 0; padding:var(--s-5) var(--s-4); }
   .ld-demo-lbl{ font-size:var(--fs-label); font-weight:600; letter-spacing:.02em; color:var(--accent-strong); margin-bottom:var(--s-3); }
-  .ld-demo-strip{ display:flex; align-items:center; justify-content:center; margin-bottom:var(--s-3); }
-  .ld-demo-strip .ex-fr{ width:64px; height:64px; border-radius:var(--r-sm); box-shadow:0 2px 8px rgba(10,10,20,.08); }
-  .ld-demo-strip .ex-ar{ font-size:var(--fs-control); margin:0 var(--s-2); }
+  .ld-anim{ position:relative; width:168px; height:168px; margin:0 auto var(--s-2); border-radius:var(--r-lg); overflow:hidden; box-shadow:0 2px 8px rgba(10,10,20,.08); }
+  .ld-anim .ex-af svg{ width:100%; height:100%; display:block; }
+  .ld-when{ margin-bottom:var(--s-3); font-size:var(--fs-label); font-weight:600; letter-spacing:.02em; color:var(--text-2); font-variant-numeric:tabular-nums; }
   .ld-demo-cap{ font-size:var(--fs-sub); color:var(--text-2); }
-  .ld-steps{ display:flex; flex-direction:column; gap:var(--s-4); }
-  .ld-step{ display:flex; gap:var(--s-3); align-items:flex-start; }
-  .ld-step .num{ width:28px; height:28px; flex:none; border-radius:50%; background:var(--accent); color:var(--on-accent);
-    font-size:var(--fs-sub); font-weight:600; display:flex; align-items:center; justify-content:center; }
-  .ld-step b{ display:block; font-size:var(--fs-body); font-weight:600; line-height:var(--lh-snug); }
-  .ld-step span{ font-size:var(--fs-sub); color:var(--text-2); line-height:var(--lh-snug); }
-  .ld-trust{ display:flex; gap:var(--s-3); margin-top:var(--s-6); }
-  .tchip{ flex:1; min-width:0; text-align:center; padding:var(--s-4) var(--s-3);
-    background:var(--surface); border:1px solid var(--line); border-radius:var(--r-md); box-shadow:var(--sh-1); }
-  .tchip svg{ color:var(--accent-strong); margin-bottom:var(--s-2); }
-  .tchip b{ display:block; font-size:var(--fs-sub); font-weight:600; margin-bottom:2px; }
-  .tchip span{ font-size:var(--fs-micro); color:var(--text-2); }
+  .ld-intro{ max-width:340px; margin:0 auto; text-align:center; font-size:var(--fs-body); color:var(--text-2); text-wrap:balance; }
   .landing-foot{ text-align:center; font-size:var(--fs-label); color:var(--text-3); }
 
   /* Home */
@@ -789,24 +778,15 @@
 
       <div class="ld-demo">
         <p class="ld-demo-lbl">For example: a house, being built</p>
-        <div class="ld-demo-strip" id="ldDemoStrip"></div>
+        <div class="ld-anim" id="ldDemoAnim" aria-hidden="true"></div>
+        <p class="ld-when" id="ldDemoWhen">Month 1</p>
         <p class="ld-demo-cap">Or a child growing up, a garden through the seasons, a haircut, your own progress, the moon night after night. Anything that changes slowly.</p>
       </div>
 
-      <p class="sectlbl">How it works</p>
-      <div class="ld-steps">
-        <div class="ld-step"><span class="num">1</span><div><b>Start a project</b><span>Give it a name and take your first photo.</span></div></div>
-        <div class="ld-step"><span class="num">2</span><div><b>Line it up next time</b><span>Your last shot appears as a ghost overlay on the live camera. Match it, then tap the shutter.</span></div></div>
-        <div class="ld-step"><span class="num">3</span><div><b>Watch it happen</b><span>Slide between before and after, or turn the whole series into a GIF or video.</span></div></div>
-      </div>
-
-      <div class="ld-trust">
-        <div class="tchip"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><b>Private</b><span>Stays on this device</span></div>
-        <div class="tchip"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="9" r="1.6"/><path d="M21 15.5l-5.5-5.5L5 21"/></svg><b>Import photos</b><span>Line up ones you already have</span></div>
-      </div>
+      <p class="ld-intro">Line up each new photo with a ghost of the last one. Everything stays on your phone.</p>
     </div>
     <div class="footer">
-      <button class="btn primary block" id="startBtn">Get started</button>
+      <button class="btn primary block" id="startBtn">Start a project</button>
       <p class="landing-foot">No account needed</p>
     </div>
   </section>

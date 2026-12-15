@@ -1,6 +1,6 @@
 'use strict';
 
-const APP_VERSION = 'v57';
+const APP_VERSION = 'v58';
 /* --- Storage: IndexedDB with a projects store and a photos store (Blobs). --- */
 const DB_NAME = 'aligno';
 let db = null;
@@ -243,9 +243,31 @@ function renderExamples() {
   $('exampleDots').innerHTML = EXAMPLES.map((e, i) =>
     '<button class="ex-dot' + (i ? '' : ' on') + '" data-page="' + i + '" aria-label="' + e.label + '"></button>').join('');
 }
+/* The landing plays the house as a time-lapse, the same way the examples in
+   New project do: one spot, only the change moves. It runs only while the
+   landing is on screen. */
+const ldDemo = { frame: 0, timer: null };
 function renderLandingDemo() {
-  const el = $('ldDemoStrip');
-  if (el) el.innerHTML = strip([buildIll(0), buildIll(2), buildIll(4)]);
+  const el = $('ldDemoAnim');
+  if (!el) return;
+  el.innerHTML = EXAMPLES[0].frames.map((f, j) => '<span class="ex-af' + (j ? '' : ' on') + '">' + f + '</span>').join('');
+  ldDemo.frame = 0;
+  ldDemoStep();
+}
+function ldDemoStep() {
+  clearTimeout(ldDemo.timer);
+  const n = EXAMPLES[0].frames.length, last = ldDemo.frame === n - 1;
+  ldDemo.timer = setTimeout(() => {
+    if (state.screen !== 'landing' || document.hidden) { ldDemo.timer = setTimeout(ldDemoStep, 1000); return; }
+    ldDemo.frame = (ldDemo.frame + 1) % n;
+    $('ldDemoAnim').querySelectorAll('.ex-af').forEach((f, j) => {
+      const was = f.classList.contains('on');
+      f.classList.toggle('on', j === ldDemo.frame);
+      f.classList.toggle('was', was && j !== ldDemo.frame);
+    });
+    $('ldDemoWhen').textContent = EXAMPLES[0].when[ldDemo.frame];
+    ldDemoStep();
+  }, last ? 2200 : 1100);
 }
 
 /* --- Example pager: four swipeable pages, the visible one plays. --- */
@@ -4255,7 +4277,8 @@ function wire() {
     const c = e.target;
     if (c && c.classList && c.classList.contains('content') && c.parentElement) c.parentElement.classList.toggle('scrolled', c.scrollTop > 2);
   }, { capture: true, passive: true });
-  $('startBtn').addEventListener('click', () => { try { localStorage.setItem('aligno_seen', '1'); } catch (e) {} show('home'); });
+  // "Start a project" does what it says: Home, with the New project sheet open.
+  $('startBtn').addEventListener('click', () => { try { localStorage.setItem('aligno_seen', '1'); } catch (e) {} show('home'); openNewProjectModal(false); });
   $('newProjectBtn').addEventListener('click', () => openNewProjectModal(false));
   $('newCancel').addEventListener('click', closeNewProjectModal);
   $('newCreate').addEventListener('click', createProject);
@@ -4597,19 +4620,21 @@ function openInstallGuide() {
   $('installModal').classList.add('on');
 }
 
-/* --- App feel: on the home screen Aligno behaves like a native app. No pinch
-   or double-tap zoom, no long-press menus or text selection outside inputs,
-   and the screen stays on while the camera is open. --- */
+/* --- App feel: on the home screen Aligno behaves like a native app. No
+   double-tap zoom, no long-press menus or text selection outside inputs, and
+   the screen stays on while the camera is open. Pinch zoom stays available on
+   the ordinary pages (people who need larger text rely on it, WCAG 1.4.4);
+   the full-screen views (camera, aligner, viewer, compare) block it, because
+   their own gestures use two fingers. --- */
 function isStandalone() {
   return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
 }
 function wireAppFeel() {
-  ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
-  document.addEventListener('touchmove', e => { if (e.touches.length > 1 && !e.target.closest('#alViewport, #cmpStage, #pvStage')) e.preventDefault(); }, { passive: false });
-  window.addEventListener('wheel', e => { if (e.ctrlKey && !e.target.closest('#alViewport, #pvStage')) e.preventDefault(); }, { passive: false });
-  document.addEventListener('keydown', e => {
-    if ((e.ctrlKey || e.metaKey) && ['+', '-', '=', '0'].indexOf(e.key) >= 0) e.preventDefault();
-  });
+  const fullScreen = t => !!(t && t.closest && t.closest('.cam, .photoview, .cmpview'));
+  const ownPinch = t => !!t.closest('#alViewport, #cmpStage, #pvStage');
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => { if (fullScreen(e.target)) e.preventDefault(); }, { passive: false }));
+  document.addEventListener('touchmove', e => { if (e.touches.length > 1 && fullScreen(e.target) && !ownPinch(e.target)) e.preventDefault(); }, { passive: false });
+  window.addEventListener('wheel', e => { if (e.ctrlKey && fullScreen(e.target) && !ownPinch(e.target)) e.preventDefault(); }, { passive: false });
   document.addEventListener('contextmenu', e => { if (!e.target.closest('input, textarea')) e.preventDefault(); });
   document.addEventListener('dragstart', e => { if (e.target.tagName === 'IMG') e.preventDefault(); });
   document.documentElement.classList.toggle('standalone', isStandalone());

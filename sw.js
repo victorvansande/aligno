@@ -1,4 +1,4 @@
-const CACHE = 'aligno-v57';
+const CACHE = 'aligno-v58';
 const SHARE_CACHE = 'aligno-share';
 const META_CACHE = 'aligno-meta';
 const ASSETS = [

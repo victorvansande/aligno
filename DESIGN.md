@@ -11,7 +11,7 @@ Alle waarden bestaan als CSS-variabelen (tokens) bovenaan `index.html`. In de CS
 - **Rustig en precies.** Aligno gaat over exact uitlijnen. De interface is strak, voorspelbaar en zonder versiering.
 - **Neutraal, zonder merkkleur.** Grijswaarden doen het werk; het "accent" is grafiet in licht en gebroken wit in donker, zoals de eigen apps van Apple. Een opvallende merkkleur (paars, blauw) oogt al snel als een sjabloon en concurreert met de foto's. Kleur alleen waar ze iets betekent: rood = verwijderen, geel = "Due", groen = uitgelijnd.
 - **De foto's zijn de kleur.** De interface mag nooit concurreren met de foto's van de gebruiker.
-- **Een app, geen website.** Geen zoom, geen tekstselectie, geen sprongen bij het scrollen. Alles reageert onder je vinger.
+- **Een app, geen website.** Geen dubbeltikzoom, geen tekstselectie, geen sprongen bij het scrollen. Alles reageert onder je vinger.
 
 ## 2. Kleur
 
@@ -213,7 +213,7 @@ Een nieuw onderdeel bouw je eerst uit deze componenten. Lukt dat niet, voeg dan 
 
 ## 12. App-gevoel (op het startscherm)
 
-- Niet inzoomen: viewport vergrendeld, `touch-action: manipulation`, iOS-knijpgebaren geblokkeerd, invoervelden minstens 16px.
+- Geen dubbeltikzoom (`touch-action: manipulation`) en invoervelden minstens 16px (anders zoomt iPhone in bij typen). **Knijpzoom op de gewone pagina's mag** (Home, project, export, instellingen, sheets): wie grotere tekst nodig heeft, rekent erop (WCAG 1.4.4), dus de viewport blijft open. De volle schermen (camera, uitlijner, viewer, vergelijken) blokkeren het, omdat hun eigen gebaren twee vingers gebruiken (`wireAppFeel()`).
 - Geen "rubber band" of trek-om-te-verversen: `overscroll-behavior: none`.
 - Geen tekstselectie of "Bewaar afbeelding"-menu bij lang drukken, behalve in invoervelden.
 - Geen witte flits van de startpagina bij het openen: het juiste scherm verschijnt meteen.
@@ -283,7 +283,7 @@ Een nieuw onderdeel bouw je eerst uit deze componenten. Lukt dat niet, voeg dan 
 - **Elk onderwerp heeft één pastelachtergrond** (plant groen #EAF3EC, gebouw lucht #E4EEF9, kind roze #FBF0F3, fitness muur #EEF0F6) en een grond- of tafelstrook onderaan met een zachte schaduw onder het onderwerp.
 - **Licht van linksboven**: de linkerkant van een vorm is iets lichter, de rechterkant iets donkerder.
 - **Het onderwerp staat in elk frame op exact dezelfde plek.** Alleen de verandering beweegt (de plant groeit, het huis wordt gebouwd, de maan neemt toe). Zo leggen de tekeningen meteen uit wat Aligno doet.
-- Een reeks als strip (startpagina, lege Home) is altijd drie frames met een `›` ertussen.
+- Een reeks als strip (lege Home) is altijd drie frames met een `›` ertussen. De startpagina speelt het huis als tijdsverloop (168 px, zelfde werking als in New project), met het tijdslabel eronder en één zin uitleg; geen genummerde stappen of icoonkaartjes (dat leest als een sjabloon). De knop zegt wat hij doet: "Start a project" opent Home met de sheet New project.
 - **In de sheet New project speelt elk voorbeeld als tijdsverloop**: één grote tekening (104 px) die in vijf frames op dezelfde plek overvloeit (het nieuwe frame vervaagt in over het vorige, het eindresultaat blijft langer staan), met een tijdslabel eronder ("Month 4"). Zo toont de tekening letterlijk wat Aligno doet. De vier voorbeelden (gebouw, kind, fitness, plant) zijn pagina's om opzij te vegen, met puntjes eronder. Het zijn ideeën, geen knoppen: tikken doet niets, de naam typ je zelf; alleen de zichtbare pagina speelt, en alleen zolang de sheet open is. Het gebouw komt eerst: Aligno draait niet om planten. Een strip met `›` zou hier te druk zijn.
 - Het huis (`buildIll(0..4)`): kale stijlen, dakspanten, beplating en onderdak, pleister met pannen en steiger, af met deur en tuin.
 - Het voorbeeld in het naamveld wisselt bij elke opening (`NAME_IDEAS`): echte projectnamen, geen zinnen.
