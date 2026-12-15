@@ -2647,6 +2647,7 @@ function openPhotoViewAt(i, opts) {
   opts = opts || {};
   const wasOpen = $('photoView').classList.contains('on'), prev = viewIndex;
   viewIndex = Math.max(0, Math.min(i, viewList.length - 1));
+  if (pvZoomed() || pvz.anim) pvResetZoom();
   const img = $('photoViewImg');
   if (wasOpen && viewIndex !== prev) {
     const d = viewIndex > prev ? 1 : -1, w = $('pvStage').clientWidth || innerWidth;
@@ -2678,6 +2679,7 @@ function closePhotoView() {
 function pvFinishClose() {
   if (pv.anim) { pv.anim.stop(); pv.anim = null; }
   pv.closing = false;
+  pvResetZoom();
   $('photoView').classList.remove('on', 'zooming');
   pvPlace(0, 0, 1); pvFade(1);
   setTheme(state.screen === 'camera');
@@ -2739,12 +2741,91 @@ async function pvZoom(open, rect, start) {
     if (open) { view.classList.remove('zooming'); pvPlace(0, 0, 1); pvFade(1); } else pvFinishClose();
   } });
 }
+/* Zoom in the viewer, like the Photos app: pinch (around the fingers),
+   double-tap (around the tap) or the scroll wheel. Zoomed in, one finger
+   moves the photo and its edges resist; swiping to the next photo and
+   pulling down to close only work at normal size. Letting go below normal
+   size or past the edges springs back. */
+const pvz = { s: 1, x: 0, y: 0, anim: null };
+const PV_MAX = 5;
+function pvZoomed() { return pvz.s > 1.01; }
+function pvResetZoom() { if (pvz.anim) { pvz.anim.stop(); pvz.anim = null; } pvz.s = 1; pvz.x = 0; pvz.y = 0; $('photoView').classList.remove('pz'); }
+// How far the photo may move at zoom s before an edge comes inside the screen.
+function pvLimits(s) {
+  const img = $('photoViewImg'), st = $('pvStage');
+  return { x: Math.max(0, (img.offsetWidth * s - st.clientWidth) / 2), y: Math.max(0, (img.offsetHeight * s - st.clientHeight) / 2) };
+}
+// Zoom to s while the point f (relative to the stage centre) stays under the finger.
+function pvZoomAround(s, fx, fy, from) {
+  const k = s / from.s;
+  return { s, x: fx - (fx - from.x) * k, y: fy - (fy - from.y) * k };
+}
+function pvSet(z) {
+  pvz.s = z.s; pvz.x = z.x; pvz.y = z.y; pvPlace(z.x, z.y, z.s);
+  // Zoomed in, the photo stays inside its own area: the bars stay visible.
+  $('photoView').classList.toggle('pz', z.s > 1.001);
+}
+// Springs to the nearest allowed state: between 1 and PV_MAX, edges outside.
+function pvSettle(target) {
+  const s = target ? target.s : Math.max(1, Math.min(PV_MAX, pvz.s));
+  let t = target || pvz;
+  if (!target && s !== pvz.s) t = pvZoomAround(s, 0, 0, pvz);
+  const lim = pvLimits(s);
+  const to = { s, x: s <= 1.001 ? 0 : Math.max(-lim.x, Math.min(lim.x, t.x)), y: s <= 1.001 ? 0 : Math.max(-lim.y, Math.min(lim.y, t.y)) };
+  const from = { s: pvz.s, x: pvz.x, y: pvz.y };
+  if (pvz.anim) pvz.anim.stop();
+  pvz.anim = spring({ from: 0, to: 1, response: 0.32, onUpdate: p => pvSet({ s: from.s + (to.s - from.s) * p, x: from.x + (to.x - from.x) * p, y: from.y + (to.y - from.y) * p }),
+    onDone: () => { pvz.anim = null; } });
+}
+function stagePoint(e) {
+  const r = $('pvStage').getBoundingClientRect();
+  return { x: e.clientX - r.left - r.width / 2, y: e.clientY - r.top - r.height / 2 };
+}
+// Double-tap: zoom in to 2.5x around the tap, or back to normal.
+function pvDoubleTap(e) {
+  const f = stagePoint(e);
+  pvSettle(pvZoomed() ? { s: 1, x: 0, y: 0 } : pvZoomAround(2.5, f.x, f.y, { s: 1, x: 0, y: 0 }));
+}
 function wireViewerGestures() {
   const stage = $('pvStage'), view = $('photoView');
-  let id = null, x0 = 0, y0 = 0, mode = null, vx = null, vy = null, bx = 0;
+  const pts = new Map();
+  let id = null, x0 = 0, y0 = 0, mode = null, vx = null, vy = null, bx = 0, pinch = null, pan = null;
+  // Taps are read here, not from click events (a browser may swallow the
+  // second tap of a double-tap). One tap closes after a short wait, unless a
+  // second one follows: that zooms. Zoomed in, a single tap does nothing.
+  let lastTap = null, tapT = null;
+  const tapped = e => {
+    const now = Date.now();
+    if (lastTap && now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40) {
+      clearTimeout(tapT); tapT = null; lastTap = null;
+      pvDoubleTap(e);
+      return;
+    }
+    lastTap = { t: now, x: e.clientX, y: e.clientY };
+    clearTimeout(tapT);
+    tapT = setTimeout(() => { tapT = null; if (!pvZoomed() && !pv.closing) closePhotoView(); }, 320);
+  };
+  const pinchInfo = () => {
+    const [a, b] = [...pts.values()], r = stage.getBoundingClientRect();
+    return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2 - r.left - r.width / 2, my: (a.y + b.y) / 2 - r.top - r.height / 2 };
+  };
   stage.addEventListener('pointerdown', e => {
-    if (e.target.closest('button') || pv.closing || id !== null) return;
+    if (e.target.closest('button') || pv.closing) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try { stage.setPointerCapture(e.pointerId); } catch (er) {}
+    if (pvz.anim) { pvz.anim.stop(); pvz.anim = null; }
+    if (pts.size === 2) {
+      // Two fingers: zoom. Whatever one finger was doing stops here.
+      if (pv.anim) { pv.anim.stop(); pv.anim = null; }
+      if (mode === 'x' || mode === 'y') { pvPlace(0, 0, 1); pvFade(1); }
+      id = null; mode = 'pinch'; pan = null;
+      const i = pinchInfo();
+      pinch = { d: i.d, mx: i.mx, my: i.my, from: { s: pvz.s, x: pvz.x, y: pvz.y } };
+      return;
+    }
+    if (pts.size > 2 || id !== null) return;
     id = e.pointerId; x0 = e.clientX; y0 = e.clientY; mode = null;
+    if (pvZoomed()) { mode = 'pan'; pan = { x: pvz.x, y: pvz.y }; vx = velocityTracker(); vy = velocityTracker(); vx.add(e.clientX, e.timeStamp); vy.add(e.clientY, e.timeStamp); return; }
     // Caught mid-way: continue from where the photo is now.
     if (pv.anim) { pv.anim.stop(); pv.anim = null; view.classList.remove('zooming'); }
     bx = pv.x;
@@ -2753,13 +2834,31 @@ function wireViewerGestures() {
     vx.add(e.clientX, e.timeStamp); vy.add(e.clientY, e.timeStamp);
   });
   stage.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (mode === 'pinch' && pts.size >= 2 && pinch) {
+      const i = pinchInfo();
+      let s = pinch.from.s * i.d / pinch.d;
+      // Past the limits it follows less and less.
+      if (s > PV_MAX) s = PV_MAX + rubberband(s - PV_MAX, PV_MAX);
+      if (s < 1) s = 1 - rubberband(1 - s, 1) * 0.6;
+      const z = pvZoomAround(s, pinch.mx, pinch.my, pinch.from);
+      pvSet({ s, x: z.x + (i.mx - pinch.mx), y: z.y + (i.my - pinch.my) });
+      return;
+    }
     if (e.pointerId !== id) return;
     const dx = e.clientX - x0, dy = e.clientY - y0;
     vx.add(e.clientX, e.timeStamp); vy.add(e.clientY, e.timeStamp);
+    if (mode === 'pan') {
+      const lim = pvLimits(pvz.s);
+      const soft = (v, m, dim) => v > m ? m + rubberband(v - m, dim) : v < -m ? -m - rubberband(-m - v, dim) : v;
+      pvSet({ s: pvz.s, x: soft(pan.x + dx, lim.x, stage.clientWidth), y: soft(pan.y + dy, lim.y, stage.clientHeight) });
+      if (Math.hypot(dx, dy) > 10) view._dragged = true;
+      return;
+    }
     if (!mode) {
       if (Math.hypot(dx, dy) < 10) return;
       mode = Math.abs(dx) > Math.abs(dy) ? 'x' : dy > 0 ? 'y' : 'none';
-      try { stage.setPointerCapture(id); } catch (er) {}
     }
     if (mode === 'x') {
       const w = stage.clientWidth;
@@ -2774,8 +2873,34 @@ function wireViewerGestures() {
     }
   });
   const end = e => {
+    if (!pts.has(e.pointerId)) return;
+    pts.delete(e.pointerId);
+    if (mode === 'pinch') {
+      if (pts.size === 1) {
+        // One finger left: it carries on moving the zoomed photo.
+        const [k, p] = [...pts.entries()][0];
+        id = k; x0 = p.x; y0 = p.y; mode = pvZoomed() ? 'pan' : 'none'; pan = { x: pvz.x, y: pvz.y };
+        vx = velocityTracker(); vy = velocityTracker();
+        view._dragged = true;
+        setTimeout(() => { view._dragged = false; }, 300);
+        if (!pvZoomed()) pvSettle();
+        return;
+      }
+      if (!pts.size) { mode = null; id = null; pinch = null; pvSettle(); view._dragged = true; setTimeout(() => { view._dragged = false; }, 300); }
+      return;
+    }
     if (e.pointerId !== id) return;
     id = null;
+    if (mode === 'pan' && Math.hypot(e.clientX - x0, e.clientY - y0) < 10) { mode = null; tapped(e); return; }
+    if (mode === 'pan') {
+      mode = null;
+      // A throw keeps the photo moving a little, then the edges hold it.
+      const v = { x: vx.get(), y: vy.get() };
+      pvSettle({ s: pvz.s, x: pvz.x + projectThrow(v.x, 0.99) * 0.5, y: pvz.y + projectThrow(v.y, 0.99) * 0.5 });
+      setTimeout(() => { view._dragged = false; }, 60);
+      return;
+    }
+    if (!mode && Math.hypot(e.clientX - x0, e.clientY - y0) < 10) { tapped(e); return; }
     if (!mode || mode === 'none') return;
     view._dragged = true;
     setTimeout(() => { view._dragged = false; }, 60);
@@ -2809,6 +2934,14 @@ function wireViewerGestures() {
   };
   stage.addEventListener('pointerup', end);
   stage.addEventListener('pointercancel', end);
+  // Scroll wheel (and a trackpad pinch, which arrives as a wheel with ctrlKey): zoom around the pointer.
+  stage.addEventListener('wheel', e => {
+    e.preventDefault();
+    if (pvz.anim) { pvz.anim.stop(); pvz.anim = null; }
+    const f = stagePoint(e), s = Math.max(1, Math.min(PV_MAX, pvz.s * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.002))));
+    const z = pvZoomAround(s, f.x, f.y, pvz), lim = pvLimits(s);
+    pvSet({ s, x: s <= 1.001 ? 0 : Math.max(-lim.x, Math.min(lim.x, z.x)), y: s <= 1.001 ? 0 : Math.max(-lim.y, Math.min(lim.y, z.y)) });
+  }, { passive: false });
 }
 function localInputValue(ts) {
   const d = new Date(ts), z = (n) => String(n).padStart(2, '0');
@@ -4226,9 +4359,11 @@ function wire() {
   alViewport.addEventListener('wheel', alOnWheel, { passive: false });
 
   $('photoViewClose').addEventListener('click', closePhotoView);
+  // Taps on the photo itself are handled by wireViewerGestures; a tap on the
+  // black around it (outside the stage) closes.
   $('photoView').addEventListener('click', (e) => {
     if ($('photoView')._dragged) return; // the end of a swipe is not a tap
-    if (e.target === $('photoView') || e.target.id === 'pvStage' || e.target.id === 'photoViewImg') closePhotoView();
+    if (e.target === $('photoView')) closePhotoView();
   });
   $('pvPrev').addEventListener('click', () => openPhotoViewAt(viewIndex - 1));
   $('pvNext').addEventListener('click', () => openPhotoViewAt(viewIndex + 1));
@@ -4470,8 +4605,8 @@ function isStandalone() {
 }
 function wireAppFeel() {
   ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
-  document.addEventListener('touchmove', e => { if (e.touches.length > 1 && !e.target.closest('#alViewport, #cmpStage')) e.preventDefault(); }, { passive: false });
-  window.addEventListener('wheel', e => { if (e.ctrlKey && !e.target.closest('#alViewport')) e.preventDefault(); }, { passive: false });
+  document.addEventListener('touchmove', e => { if (e.touches.length > 1 && !e.target.closest('#alViewport, #cmpStage, #pvStage')) e.preventDefault(); }, { passive: false });
+  window.addEventListener('wheel', e => { if (e.ctrlKey && !e.target.closest('#alViewport, #pvStage')) e.preventDefault(); }, { passive: false });
   document.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && ['+', '-', '=', '0'].indexOf(e.key) >= 0) e.preventDefault();
   });

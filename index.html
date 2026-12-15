@@ -637,6 +637,7 @@
   .photoview.on{ display:flex; }
   .pv-top{ flex:none; display:flex; justify-content:flex-end; padding:calc(env(safe-area-inset-top) + var(--s-2)) var(--edge) var(--s-2); }
   .pv-stage{ flex:1; min-height:0; display:flex; align-items:center; justify-content:center; gap:var(--s-3); touch-action:none; }
+  .photoview.pz .pv-stage{ overflow:hidden; }
   .pv-top, .pv-cap, .pv-bar{ opacity:var(--pv-c, 1); }
   .photoview.zooming{ animation:none; }
   .pv-stage > img{ will-change:transform; }
