@@ -798,6 +798,8 @@ function cmpFit() {
   if (h > ah) { h = ah; w = h * ar; }
   st.style.width = Math.max(50, Math.round(w)) + 'px';
   st.style.height = Math.max(50, Math.round(h)) + 'px';
+  // A photo the other way round than "before" is shown whole, not cut off.
+  [A, $('cmpB')].forEach(im => im.classList.toggle('fit', !!im.naturalWidth && turnedFor(im, w, h)));
 }
 function cmpSetPos(p) {
   cmp.pos = Math.max(0, Math.min(1, p));
@@ -808,6 +810,7 @@ function cmpRender() {
   const A = cmp.list[cmp.a], B = cmp.list[cmp.b];
   const imA = $('cmpA');
   imA.onload = cmpFit;
+  $('cmpB').onload = cmpFit;
   imA.src = urlFor(A, 'full');
   $('cmpB').src = urlFor(B, 'full');
   if (imA.complete) cmpFit();
@@ -837,7 +840,7 @@ async function shareCompare() {
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, H);
     const drawHalf = (im, x) => {
       ctx.save(); ctx.beginPath(); ctx.rect(x, 0, half, H); ctx.clip();
-      ctx.translate(x, 0); drawCover(ctx, im, half, H); ctx.restore();
+      ctx.translate(x, 0); drawPhoto(ctx, im, half, H); ctx.restore();
     };
     drawHalf(ia, 0); drawHalf(ib, half + gap);
     const tag = (txt, x) => {
@@ -3126,7 +3129,12 @@ function expSize(maxLong) {
   let ar = 3 / 4;
   if (exp.shape === 'square') ar = 1;
   else if (exp.shape === 'story') ar = 9 / 16;
-  else { const t = exp.thumbs[0]; if (t && t.naturalWidth) ar = t.naturalWidth / t.naturalHeight; }
+  else {
+    const ims = exp.thumbs.filter(t => t && t.naturalWidth);
+    const land = ims.filter(isLandscape).length * 2 > ims.length;
+    const t = ims.find(im => isLandscape(im) === land);
+    if (t) ar = t.naturalWidth / t.naturalHeight;
+  }
   let W, H;
   if (ar >= 1) { W = maxLong; H = maxLong / ar; } else { H = maxLong; W = maxLong * ar; }
   return { W: Math.round(W / 2) * 2, H: Math.round(H / 2) * 2 };
@@ -3149,8 +3157,8 @@ function stampText(ts) { const d = new Date(ts); return MONTHS[d.getMonth()] + '
 function drawFrame(ctx, W, H, imA, imB, t, tsA, tsB) {
   ctx.globalAlpha = 1;
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
-  if (imA) drawCover(ctx, imA, W, H);
-  if (imB && t > 0) { ctx.globalAlpha = t; drawCover(ctx, imB, W, H); ctx.globalAlpha = 1; }
+  if (imA) drawPhoto(ctx, imA, W, H);
+  if (imB && t > 0) { ctx.globalAlpha = t; drawPhoto(ctx, imB, W, H); ctx.globalAlpha = 1; }
   if (exp.dates) {
     const txt = stampText(t > 0.5 && tsB ? tsB : tsA);
     const s = Math.max(10, Math.round(Math.min(W, H) * 0.042));
@@ -3173,9 +3181,7 @@ async function openExport() {
   exp.photos = await photosOf(p);
   exp.name = p.name;
   const n = exp.photos.length;
-  $('expCount').textContent = n === 0 ? 'No photos yet'
-    : n === 1 ? '1 photo'
-    : n + ' photos · live preview';
+  syncExpCount();
   $('gifResult').innerHTML = '';
   // Fewer than 2 photos: say so up front and gray out every setting.
   const few = n < 2;
@@ -3193,9 +3199,20 @@ async function openExport() {
   syncExportUi();
   show('export');
   exp.thumbs = await Promise.all(exp.photos.map(ph => loadImage(urlFor(ph, 'thumb')).catch(() => null)));
+  syncExpCount();
   await navSettled(); // start the moving preview once the page is in place
   startExportPreview();
   syncStab();
+}
+// The count under the preview, and how many photos are the other way round.
+function syncExpCount() {
+  const n = exp.photos.length;
+  let txt = n === 0 ? 'No photos yet' : n === 1 ? '1 photo' : n + ' photos · live preview';
+  if (n > 1 && exp.thumbs.length) {
+    const { W, H } = expSize(100), k = exp.thumbs.filter(im => im && turnedFor(im, W, H)).length;
+    if (k) txt += ' · ' + k + ' ' + (W > H ? 'upright' : 'sideways') + ', shown whole';
+  }
+  $('expCount').textContent = txt;
 }
 function syncExportUi() {
   $('expFormat').querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.getAttribute('data-v') === exp.format));
@@ -3215,7 +3232,8 @@ function previewFrames(W, H) {
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const x = smooth(c.getContext('2d'));
     x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
-    if (im) drawStab(x, im, W, H, stabTransform(i), z);
+    if (im && turnedFor(im, W, H)) drawFit(x, im, W, H);
+    else if (im) drawStab(x, im, W, H, stabTransform(i), z);
     return c;
   });
   stab.framesKey = key;
@@ -3266,7 +3284,8 @@ async function prepFrames(W, H, onStep) {
   for (let i = 0; i < exp.photos.length; i++) {
     const im = await loadImage(urlFor(exp.photos[i], 'full'));
     ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
-    if (stabActive()) { const z = stabZoom(W, H); drawStab(ctx, downscaled(im, W * z, H * z), W, H, stabTransform(i), z); }
+    if (turnedFor(im, W, H)) drawFit(ctx, downscaled(im, W, H), W, H);
+    else if (stabActive()) { const z = stabZoom(W, H); drawStab(ctx, downscaled(im, W * z, H * z), W, H, stabTransform(i), z); }
     else drawCover(ctx, downscaled(im, W, H), W, H);
     out.push(await toBlobP(c, 'image/jpeg', 0.95));
     if (onStep) onStep(i + 1, exp.photos.length);
@@ -3505,6 +3524,18 @@ function drawCover(ctx, im, W, H) {
   const dw = iw * r, dh = ih * r;
   ctx.drawImage(im, (W - dw) / 2, (H - dh) / 2, dw, dh);
 }
+function drawFit(ctx, im, W, H) {
+  const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height;
+  const r = Math.min(W / iw, H / ih);
+  const dw = iw * r, dh = ih * r;
+  ctx.drawImage(im, (W - dw) / 2, (H - dh) / 2, dw, dh);
+}
+/* A project can hold upright and sideways photos. One the other way round
+   than the output (a landscape photo in an upright video) is shown whole,
+   with black bars, instead of being cut down to a narrow strip. */
+function isLandscape(im) { return (im.naturalWidth || im.width) > (im.naturalHeight || im.height); }
+function turnedFor(im, W, H) { return Math.abs(W - H) > 2 && isLandscape(im) !== (W > H); }
+function drawPhoto(ctx, im, W, H) { if (turnedFor(im, W, H)) drawFit(ctx, im, W, H); else drawCover(ctx, im, W, H); }
 function fileSafe(name) {
   return String(name || '').trim().replace(/[^\w\- ]+/g, '').replace(/\s+/g, '-').toLowerCase() || 'aligno';
 }
@@ -4212,7 +4243,7 @@ function wire() {
   $('expNeedBtn').addEventListener('click', openCamera);
   const segPick = (id, key) => $(id).addEventListener('click', e => {
     const b = e.target.closest('[data-v]'); if (!b || b.disabled) return;
-    exp[key] = b.getAttribute('data-v'); saveExportPrefs(); syncExportUi(); startExportPreview();
+    exp[key] = b.getAttribute('data-v'); saveExportPrefs(); syncExportUi(); syncExpCount(); startExportPreview();
     $('gifResult').innerHTML = '';
   });
   segPick('expFormat', 'format');

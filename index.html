@@ -663,6 +663,7 @@
   .cmp-area{ flex:1; min-height:0; display:flex; align-items:center; justify-content:center; padding:0 var(--s-3); }
   .cmp-stage{ position:relative; overflow:hidden; border-radius:var(--r-md); touch-action:none; cursor:ew-resize; background:#16161c; }
   .cmp-stage img{ position:absolute; inset:0; display:block; width:100%; height:100%; object-fit:cover; pointer-events:none; }
+  .cmp-stage img.fit{ object-fit:contain; background:#16161c; }
   .cmp-line{ position:absolute; top:0; bottom:0; width:2px; margin-left:-1px; background:#fff; box-shadow:0 0 6px rgba(0,0,0,.5); pointer-events:none; }
   .cmp-knob{ position:absolute; top:50%; left:50%; width:var(--tap); height:var(--tap); transform:translate(-50%,-50%); border-radius:50%;
     background:#fff; color:var(--ink); box-shadow:0 4px 14px rgba(0,0,0,.35); display:flex; align-items:center; justify-content:center; }
