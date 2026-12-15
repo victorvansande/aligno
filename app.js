@@ -1,6 +1,6 @@
 'use strict';
 
-const APP_VERSION = 'v56';
+const APP_VERSION = 'v57';
 /* --- Storage: IndexedDB with a projects store and a photos store (Blobs). --- */
 const DB_NAME = 'aligno';
 let db = null;
@@ -683,12 +683,9 @@ function collapseCard(wrap) {
     a.onfinish = () => { clearTimeout(t); resolve(); };
   });
 }
-async function deleteProjectFromHome(id) {
+// Removes a project with all its photos (legacy photos live inside the project record).
+async function deleteProjectData(id) {
   const p = await dbGetProject(id);
-  const ok = await confirmSheet('Delete “' + ((p && p.name) || 'this project') + '”?', 'All its photos will be permanently removed from this device.', 'Delete project');
-  if (!ok) { closeOtherSwipes(null); return; }
-  const btn = document.querySelector('[data-del="' + id + '"]');
-  await collapseCard(btn && btn.closest('.pswipe'));
   const photos = p ? await photosOf(p) : [];
   for (const ph of photos) {
     if (!ph.dataUrl) { try { await dbDelPhoto(ph.id); } catch (e) {} }
@@ -696,6 +693,14 @@ async function deleteProjectFromHome(id) {
   }
   await dbDelProject(id);
   if (state.projectId === id) state.projectId = null;
+}
+async function deleteProjectFromHome(id) {
+  const p = await dbGetProject(id);
+  const ok = await confirmSheet('Delete “' + ((p && p.name) || 'this project') + '”?', 'All its photos will be permanently removed from this device.', 'Delete project');
+  if (!ok) { closeOtherSwipes(null); return; }
+  const btn = document.querySelector('[data-del="' + id + '"]');
+  await collapseCard(btn && btn.closest('.pswipe'));
+  await deleteProjectData(id);
   renderHome();
 }
 
@@ -853,7 +858,7 @@ async function shareCompare() {
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     }
-  } catch (e) {}
+  } catch (e) { toast('Couldn’t make the before and after image. Try again.'); }
 }
 function wireCompare() {
   const st = $('cmpStage');
@@ -914,16 +919,7 @@ async function deleteCurrentProject() {
   if (!state.projectId) return;
   const ok = await confirmSheet('Delete this project?', 'All its photos will be permanently removed from this device.', 'Delete project');
   if (!ok) return;
-  const p = await dbGetProject(state.projectId);
-  if (p) {
-    const photos = await photosOf(p);
-    for (const ph of photos) {
-      if (!ph.dataUrl) { try { await dbDelPhoto(ph.id); } catch (e) {} }
-      dropUrls(ph.id);
-    }
-  }
-  await dbDelProject(state.projectId);
-  state.projectId = null;
+  await deleteProjectData(state.projectId);
   show('home');
   renderHome();
 }
@@ -2068,7 +2064,10 @@ async function capturePhoto() {
   const v = $('video');
   if (!v.videoWidth || !state.projectId || capturing) return;
   capturing = true;
-  try { await takePhoto(v); } finally { capturing = false; }
+  // A photo that could not be saved must never look like it was.
+  try { await takePhoto(v); }
+  catch (e) { camBadge('Photo not saved. Free up space and try again.', 4000); }
+  finally { capturing = false; }
 }
 /* Full photo (Chrome on Android): instead of a frame of the live video
    (about 1920×1440), the camera takes a real still at full sensor size, up
@@ -2130,7 +2129,7 @@ async function takePhoto(v) {
   }
 
   const blob = await toBlobP(c, 'image/jpeg', 0.92);
-  if (!blob) return;
+  if (!blob) throw new Error('encode');
   const tw = 320, th = Math.max(1, Math.round(tw * c.height / c.width));
   const tc = document.createElement('canvas'); tc.width = tw; tc.height = th;
   tc.getContext('2d').drawImage(c, 0, 0, tw, th);
@@ -2536,8 +2535,10 @@ async function alUsePhoto() {
   const f = alState.files[alState.index];
   if (!f) return;
   $('alUse').disabled = true;
+  let saved = false;
   try {
     const baked = await alBakeCurrent();
+    if (!baked.blob) throw new Error('encode');
     const ts = f._ts || f.lastModified || Date.now();
     const ph = { id: uid(), projectId: alState.projectId, ts, blob: baked.blob, thumb: baked.thumb, src: 'import' };
     await dbAddPhoto(ph);
@@ -2547,8 +2548,13 @@ async function alUsePhoto() {
     alState.ghostUrl = baked.dataUrl;
     haptic(15);
     alBadge('Aligned ' + alState.added + (alState.added === 1 ? ' photo' : ' photos'));
-  } catch (e) {}
+    saved = true;
+  } catch (e) {
+    // Stay on this photo: moving on would drop it without a word.
+    alBadge('Photo not added. Free up space and try again.');
+  }
   $('alUse').disabled = false;
+  if (!saved) return;
   alState.index++;
   alLoadCurrent();
 }
@@ -2610,6 +2616,7 @@ function openPhotoViewAt(i, opts) {
   if (!wasOpen) pvPlace(0, 0, 1);
   const ph = viewList[viewIndex];
   $('photoViewImg').src = urlFor(ph, 'full');
+  $('photoViewImg').alt = 'Photo from ' + fmtFullDate(ph.ts);
   $('photoViewCap').innerHTML = (viewIndex + 1) + ' of ' + viewList.length + ' · ' + fmtFullDate(ph.ts) +
     ' <span class="pv-src">' + srcIcon(ph) + srcLabel(ph) + '</span>';
   $('pvPrev').hidden = viewIndex === 0;
@@ -3330,18 +3337,22 @@ async function makeVideo(setStatus) {
    every photo) keeps unchanged areas identical from frame to frame, and
    Floyd-Steinberg dithering hides the color steps that otherwise show up as
    bands and blocks in skies, walls and skin. */
-function buildGlobalPalette(quantize, frames) {
-  const per = Math.max(1, Math.floor(400000 / frames.length));
-  const sample = new Uint8Array(per * frames.length * 4);
+// Samples each frame as it is rendered, so only the small sample buffer
+// stays in memory (not every full frame: 100 photos would be ~270 MB).
+function paletteSampler(nFrames) {
+  const per = Math.max(1, Math.floor(400000 / nFrames));
+  const sample = new Uint8Array(per * nFrames * 4);
   let o = 0;
-  for (const d of frames) {
-    const px = d.length / 4, step = Math.max(1, Math.floor(px / per));
-    for (let p = 0; p < px && o < sample.length; p += step) {
-      const i = p * 4;
-      sample[o++] = d[i]; sample[o++] = d[i + 1]; sample[o++] = d[i + 2]; sample[o++] = 255;
-    }
-  }
-  return quantize(sample.subarray(0, o), 256);
+  return {
+    add(d) {
+      const px = d.length / 4, step = Math.max(1, Math.floor(px / per));
+      for (let p = 0; p < px && o < sample.length; p += step) {
+        const i = p * 4;
+        sample[o++] = d[i]; sample[o++] = d[i + 1]; sample[o++] = d[i + 2]; sample[o++] = 255;
+      }
+    },
+    palette(quantize) { return quantize(sample.subarray(0, o), 256); }
+  };
 }
 function ditherToPalette(data, W, H, palette, cache) {
   const out = new Uint8Array(W * H);
@@ -3395,15 +3406,14 @@ async function makeGifBlob(setStatus) {
 
   // First pass: render every frame once to build the shared palette.
   setStatus('Picking colors…');
-  const samples = [];
+  const sampler = paletteSampler(n);
   for (let i = 0; i < n; i++) {
     const bm = await blobBitmap(blobs[i]);
     drawFrame(ctx, W, H, bm, null, 0, exp.photos[i].ts);
-    samples.push(ctx.getImageData(0, 0, W, H).data);
+    sampler.add(ctx.getImageData(0, 0, W, H).data);
     if (bm.close) bm.close();
   }
-  const palette = buildGlobalPalette(quantize, samples);
-  samples.length = 0;
+  const palette = sampler.palette(quantize);
   const cache = new Int16Array(32768).fill(-1);
 
   const enc = GIFEncoder();
@@ -3460,7 +3470,7 @@ async function makeExport() {
     res.appendChild(info);
     const row = document.createElement('div'); row.className = 'row';
     const a = document.createElement('a'); a.href = url; a.download = fname;
-    a.className = 'btn ghost flex'; a.textContent = 'Save'; a.style.textDecoration = 'none';
+    a.className = 'btn ghost flex'; a.textContent = 'Save';
     row.appendChild(a);
     try {
       const file = new File([out.blob], fname, { type: out.blob.type });
@@ -3755,7 +3765,7 @@ async function backupAll() {
         const file = folder + '/' + String(i + 1).padStart(3, '0') + '_' + isoDay(ph.ts) + '.jpg';
         const blob = ph.blob || (ph.dataUrl ? dataUrlToBlob(ph.dataUrl) : null);
         if (!blob) return;
-        meta.photos.push({ id: ph.id, projectId: p.id, ts: ph.ts, src: ph.src || 'camera', zoom: ph.zoom, file });
+        meta.photos.push({ id: ph.id, projectId: p.id, ts: ph.ts, src: ph.src || 'camera', zoom: ph.zoom, tilt: ph.tilt, mirrored: ph.mirrored, file });
         entries.push({ name: file, data: blob, ts: ph.ts });
       });
     }
@@ -3807,6 +3817,8 @@ async function restoreBackup(file) {
         const ph = { id: m.id, projectId: m.projectId, ts: m.ts, blob, src: m.src || 'camera' };
         if (thumb) ph.thumb = thumb;
         if (typeof m.zoom === 'number') ph.zoom = m.zoom;
+        if (m.tilt && typeof m.tilt.pitch === 'number') ph.tilt = m.tilt;
+        if (m.mirrored) ph.mirrored = true;
         await dbAddPhoto(ph);
         dropUrls(m.id);
       }
